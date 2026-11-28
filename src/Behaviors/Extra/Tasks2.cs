@@ -1153,7 +1153,9 @@ public class BossRetryTask : BotTask
     private int _lastAttemptStage;
     private int _trackedStage;
     private DateTime _stageSince;
+    private bool _triedBossSinceFallback = true;
     private bool _noControlLogged;
+    private bool _fightMissingLogged;
     protected override bool EnabledByDefault => true;
 
     /// <summary>Pressing "Boss" works with a menu open, so the player's screen is never closed for it.</summary>
@@ -1183,13 +1185,29 @@ public class BossRetryTask : BotTask
             _stageSince = now;
         }
 
-        if (!Ui.Clickable(Fight)) yield break;
+        if (!Ui.Clickable(Fight))
+        {
+            // Silent before: with a menu open the button may be hidden or disabled, and nothing said so (issue #10).
+            if (!_fightMissingLogged)
+            {
+                _fightMissingLogged = true;
+                var button = Ui.Find(Fight);
+                var open = string.Join(", ", Ui.VisibleChildren(P.Menus).Select(c => c.name));
+                Logger.Warning("[Boss Retry] The Boss button is not available, so no try was made " +
+                               $"(button {(button == null ? "missing" : button.gameObject.activeInHierarchy ? "visible but disabled" : "hidden")}, " +
+                               $"open menus: {(open.Length == 0 ? "none" : open)}). Attach your log to a GitHub issue if this repeats.");
+            }
+
+            yield break;
+        }
+
+        _fightMissingLogged = false;
         if (!stageKnown)
             Logger.Warning("[Boss Retry] Stage data unavailable; this retry will not count toward prestige.");
 
         var reason = stageKnown
             ? StageFallbackPolicy.Decide(_fallback.Value, stage, _lastAttemptStage, true, _stageSince, now,
-                _fallbackMinutes.Value)
+                _fallbackMinutes.Value, _triedBossSinceFallback)
             : StageFallbackReason.None;
         if (reason != StageFallbackReason.None)
         {
@@ -1204,6 +1222,7 @@ public class BossRetryTask : BotTask
             {
                 _trackedStage = reached;
                 _stageSince = DateTime.Now;
+                _triedBossSinceFallback = false;
                 Logger.Info($"[Boss Retry] Now farming stage {reached}; next try in {Math.Max(1, _minutes.Value)} minute(s).");
                 yield break;
             }
@@ -1213,6 +1232,7 @@ public class BossRetryTask : BotTask
         if (stageKnown)
         {
             _lastAttemptStage = stage;
+            _triedBossSinceFallback = true;
             var attempts = BossAttemptTracker.RecordAttempt(stage);
             Logger.Info($"[Boss Retry] Attempt {attempts} at stage {stage}.");
         }

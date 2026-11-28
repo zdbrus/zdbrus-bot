@@ -822,8 +822,16 @@ internal static class Program
             "The selector did not advance from one to two stars.");
         Check(LiberationDifficultyPolicy.TryGetStep(2, 1, out var backward) && backward == -1,
             "The selector did not retreat from two to one star.");
-        Check(!LiberationDifficultyPolicy.TryGetStep(3, 1, out _),
+        Check(LiberationDifficultyPolicy.TryGetStep(3, 1, out var down) && down == -1,
+            "The selector did not retreat from three stars to one.");
+        Check(!LiberationDifficultyPolicy.TryGetStep(7, 1, out _),
             "An unsupported star count was accepted.");
+        Check(LiberationDifficultyPolicy.TryResolveTargets("current", 3, out var cur) &&
+              cur.Length == 1 && cur[0] == 3, "Current did not target the visible difficulty.");
+        Check(!LiberationDifficultyPolicy.TryResolveTargets("current", 0, out _),
+            "Current accepted an unreadable difficulty.");
+        Check(LiberationDifficultyPolicy.TryResolveTargets("all", 3, out var all) &&
+              all.Length == 6 && all[0] == 1, "All did not list every difficulty from one star.");
     }
 
     private static void PriorityDecisions()

@@ -42,6 +42,8 @@ internal static class IssueEightTests
             "A first try at a stage fell back without a lost boss.");
         Check(StageFallbackPolicy.Decide(true, 200, 0, true, now.AddMinutes(-31), now, 30) == StageFallbackReason.TimeAtStage,
             "Too long at one stage did not trigger the fallback.");
+        Check(StageFallbackPolicy.Decide(true, 200, 0, true, now.AddMinutes(-31), now, 30, false) == StageFallbackReason.None,
+            "Stage Fallback fell back again before the boss was tried at the new stage.");
         Check(StageFallbackPolicy.Decide(true, 200, 0, true, now.AddMinutes(-31), now, 0) == StageFallbackReason.None,
             "A time limit of 0 still fell back on time.");
         Check(StageFallbackPolicy.Decide(true, 200, 200, false, now, now, 30) == StageFallbackReason.None,

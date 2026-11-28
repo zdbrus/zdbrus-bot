@@ -1,5 +1,10 @@
 ﻿# Changelog
 
+## 0.7.79 (2026-11-28)
+- **Daily Liberation Missions work on any campaign difficulty.** The task only understood 1 and 2 stars, so a campaign on 3 stars stopped at once, every 4 hours, with "Could not identify the current star difficulty (3)". It now steps from whatever difficulty the campaign is on, and puts the campaign back on that difficulty afterwards. New choices: Current difficulty and Every unlocked difficulty (Easy, Normal and Both still work).
+- **Stage Fallback no longer falls back forever.** With a fallback time shorter than Minutes Between Tries, the bot fell back again at every retry and never pressed Boss. After a fall back it now tries the boss once at the new stage before the time limit can apply again.
+- **Boss Retry says why it did nothing.** When the Boss button is hidden or disabled (reported with Auto Upgrade on) it now logs one warning with the button state and the open menus, so the cause can be found from the next log.
+
 ## 0.7.78 (2026-11-28)
 - **Updates install no matter how the game is closed.** The updater only started when the game announced its own quit, so closing it any other way (Steam stop, a crash, a window that was killed) left the old version in place, and one player waited 5 minutes for an update that never came. The helper now starts as soon as a newer release is found and installs when the game ends. The quit step is also guarded so an error while closing can no longer skip the update.
 

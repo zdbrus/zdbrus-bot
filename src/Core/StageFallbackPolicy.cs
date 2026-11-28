@@ -22,13 +22,17 @@ public static class StageFallbackPolicy
 
     /// <summary>
     ///     A boss is lost when the "Boss" button is back up at the same stage the last press was made at. The time
-    ///     limit counts from the moment the stage was first reached; 0 turns it off.
+    ///     limit counts from the moment the stage was first reached, and only applies once the boss has been tried
+    ///     since the last fall back; 0 turns it off.
     /// </summary>
     public static StageFallbackReason Decide(bool enabled, int stage, int lastAttemptStage, bool fightButtonUp,
-        DateTime stageSince, DateTime now, int maxMinutes)
+        DateTime stageSince, DateTime now, int maxMinutes, bool triedBossSinceFallback = true)
     {
         if (!enabled || stage <= 1 || !fightButtonUp) return StageFallbackReason.None;
         if (lastAttemptStage == stage) return StageFallbackReason.LostBoss;
+        // After a fall back the boss must be tried once at the new stage. Without this, a time limit shorter than
+        // the retry interval fell back again before the boss was ever pressed (issue #10).
+        if (!triedBossSinceFallback) return StageFallbackReason.None;
         if (maxMinutes > 0 && stageSince != default && stageSince <= now &&
             now - stageSince >= TimeSpan.FromMinutes(Math.Min(maxMinutes, MinutesMax)))
             return StageFallbackReason.TimeAtStage;

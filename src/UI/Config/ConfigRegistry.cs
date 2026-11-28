@@ -159,7 +159,9 @@ internal static class ConfigRegistry
         {
             new ConfigChoice("easy", "Easy (1 star)"),
             new ConfigChoice("normal", "Normal (2 stars)"),
-            new ConfigChoice("both", "Both")
+            new ConfigChoice("both", "Both"),
+            new ConfigChoice("current", "Current difficulty"),
+            new ConfigChoice("all", "Every unlocked difficulty")
         },
         ["exotic_merchant/sell_mode"] = new[]
         {
@@ -528,7 +530,8 @@ internal static class ConfigRegistry
             "This is an estimate, not a proven optimum. 0 disables this trigger.",
 
         ["liberation_missions/difficulty"] =
-            "Choose Easy (1 star), Normal (2 stars), or both. Both runs Easy first, then Normal.",
+            "Easy (1 star), Normal (2 stars), both, the difficulty your campaign is on, or every unlocked one.\n" +
+            "The campaign goes back to the difficulty you had afterwards.",
 
         ["magic_quarters/keep_strange_dust"] =
             "Strange Dust Enlightenment will not touch.\n" +

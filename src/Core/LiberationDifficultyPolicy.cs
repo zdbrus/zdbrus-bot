@@ -4,6 +4,28 @@ namespace Firebot.Core;
 
 internal static class LiberationDifficultyPolicy
 {
+    /// <summary>The campaign difficulty selector shows at most this many stars.</summary>
+    public const int MaxStars = 6;
+
+    /// <summary>
+    ///     The star levels to run for a setting. "current" is whatever difficulty the campaign is on, and "all" is every
+    ///     level from one star up (the task stops at the first level the game does not let it switch to).
+    /// </summary>
+    public static bool TryResolveTargets(string value, int currentStars, out int[] targets)
+    {
+        switch ((value ?? string.Empty).Trim().ToLowerInvariant())
+        {
+            case "current":
+                targets = currentStars is >= 1 and <= MaxStars ? new[] { currentStars } : Array.Empty<int>();
+                return targets.Length > 0;
+            case "all":
+                targets = new[] { 1, 2, 3, 4, 5, 6 };
+                return true;
+            default:
+                return TryGetTargets(value, out targets);
+        }
+    }
+
     public static bool TryGetTargets(string value, out int[] targets)
     {
         switch ((value ?? string.Empty).Trim().ToLowerInvariant())
@@ -26,7 +48,7 @@ internal static class LiberationDifficultyPolicy
     public static bool TryGetStep(int currentStars, int targetStars, out int direction)
     {
         direction = 0;
-        if (currentStars is < 1 or > 2 || targetStars is < 1 or > 2) return false;
+        if (currentStars is < 1 or > MaxStars || targetStars is < 1 or > MaxStars) return false;
         direction = Math.Sign(targetStars - currentStars);
         return true;
     }

@@ -923,12 +923,6 @@ public class LiberationMissionsTask : BotTask
     public override IEnumerator Execute()
     {
         NextRunTime = DateTime.Now.AddHours(4);
-        if (!LiberationDifficultyPolicy.TryGetTargets(_difficulty?.Value, out var targets))
-        {
-            Logger.Warning("[Liberation] Unknown difficulty setting; choose Easy, Normal, or Both.");
-            yield break;
-        }
-
         yield return Ui.Click(P.MapButton, 2f);
         yield return Ui.Click(Map + "/submenuButtons/warfrontCampaignButton", 2f);
         if (!Ui.Visible(Difficulty))
@@ -937,6 +931,18 @@ public class LiberationMissionsTask : BotTask
             yield break;
         }
 
+        // The campaign may be on any difficulty (a player on 3 stars was never served before: the task stopped at once).
+        var originalStars = VisibleDifficultyStars();
+        if (!LiberationDifficultyPolicy.TryResolveTargets(_difficulty?.Value, originalStars, out var targets))
+        {
+            Logger.Warning(originalStars is >= 1 and <= LiberationDifficultyPolicy.MaxStars
+                ? "[Liberation] Unknown difficulty setting; choose Easy, Normal, Both, Current or All."
+                : $"[Liberation] Could not read the current star difficulty ({originalStars}); stopped safely.");
+            if (Ui.Visible(Map)) yield return Ui.Click(Map + "/closeButton");
+            yield break;
+        }
+
+        var runAll = string.Equals(_difficulty?.Value?.Trim(), "all", StringComparison.OrdinalIgnoreCase);
         var started = Time.unscaledTime;
         var lost = false;
         foreach (var targetStars in targets)
@@ -954,25 +960,32 @@ public class LiberationMissionsTask : BotTask
                 break;
             }
 
-            if (direction != 0)
+            var switchFailed = false;
+            while (direction != 0 && currentStars != targetStars)
             {
                 var arrow = Difficulty + (direction > 0 ? "/nextDifficulty" : "/previousDifficulty");
                 if (!Ui.Clickable(arrow))
                 {
-                    Logger.Warning($"[Liberation] Cannot switch to {targetStars}-star missions; stopped safely.");
+                    // "All" simply runs out of unlocked difficulties; any other setting should have been reachable.
+                    if (!runAll) Logger.Warning($"[Liberation] Cannot switch to {targetStars}-star missions; stopped safely.");
+                    switchFailed = true;
                     break;
                 }
 
+                var before = currentStars;
                 yield return Ui.Click(arrow, 1f);
                 currentStars = VisibleDifficultyStars();
-                if (currentStars != targetStars)
+                if (currentStars != before + direction)
                 {
                     Logger.Warning($"[Liberation] Difficulty switch was not confirmed ({currentStars} stars, wanted {targetStars}).");
+                    switchFailed = true;
                     break;
                 }
             }
 
-            Logger.Info($"[Liberation] Checking {(targetStars == 1 ? "Easy" : "Normal")} missions.");
+            if (switchFailed) break;
+
+            Logger.Info($"[Liberation] Checking {(targetStars == 1 ? "Easy" : targetStars == 2 ? "Normal" : targetStars + "-star")} missions.");
             yield return Ui.Click(Campaign + "/dailyMissionsButton", 2f);
             if (!Ui.Visible(DailyMissions))
             {
@@ -1011,6 +1024,17 @@ public class LiberationMissionsTask : BotTask
             if (Ui.Visible(List)) yield return Ui.Click(List + "/bg/closeButton");
             if (Ui.Visible(DailyMissions)) yield return Ui.Click(DailyMissions + "/bg/closeButton");
             if (lost) break;
+        }
+
+        // Leave the campaign on the difficulty the player had chosen.
+        for (var i = 0; i < LiberationDifficultyPolicy.MaxStars && Ui.Visible(Difficulty); i++)
+        {
+            var now = VisibleDifficultyStars();
+            if (now == originalStars || !LiberationDifficultyPolicy.TryGetStep(now, originalStars, out var back) ||
+                back == 0) break;
+            var arrow = Difficulty + (back > 0 ? "/nextDifficulty" : "/previousDifficulty");
+            if (!Ui.Clickable(arrow)) break;
+            yield return Ui.Click(arrow, 1f);
         }
 
         if (Ui.Visible(Map)) yield return Ui.Click(Map + "/closeButton");
