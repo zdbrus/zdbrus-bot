@@ -165,6 +165,13 @@ AutoUpgrade and the idle cleanup wait too, and checks that can be done
 without a menu (Temple Prestige) no longer close your screen. Boss Retry only presses Boss, so it never waits.
 F2 RUN still goes right away.
 
+### Boss results in the log
+
+After every press of Boss, Boss Retry waits for the fight and logs the result with the attempt number, for
+example `Attempt 3 at stage 250: boss beaten.` or `Attempt 4 at stage 251: boss not beaten.`. This works with
+Stage Fallback on or off. If the fight is still running after the wait (up to 30 seconds, and never more than
+half of **Max Task Runtime**), the result is logged at the next try.
+
 ### Stage Fallback
 
 Under **F1 > Boss Retry**, turn on **Stage Fallback** (off by default) to step back **Stages To Fall Back**

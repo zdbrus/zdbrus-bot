@@ -1,5 +1,8 @@
 ﻿# Changelog
 
+## 0.7.84 (2026-11-29)
+- **Boss Retry logs every boss result.** Right after each press of Boss the bot waits for the fight and logs whether the boss was beaten, with the attempt number (for example "Attempt 3 at stage 250: boss beaten (now at stage 251)." or "Attempt 4 at stage 251: boss not beaten."), even with Stage Fallback off. The wait is at most 30 seconds and never more than half of Max Task Runtime; a fight still running after it is logged at the next try.
+
 ## 0.7.83 (2026-11-29)
 - **Daily and weekly quests claim every reward, not just the first (issue #12).** The game re-sorts the quest list after each claim, and the bot walked it by position, so it claimed one daily reward and moved on to weekly. It now looks for the first claim button still lit, from the top, until none is left on each tab.
 - **Chaos Rift does the boss fight last (issue #12).** A visit now collects the last boss's reward from mail first (when Mail is on), buys the supplies, does the holy damage upgrades, spends the tomes on Forbidden Knowledge (when Forbidden Knowledge is on), and only then hits. Before, it hit first and bought afterwards, so the hits were made without the extra damage. Forbidden Knowledge needs the rift screen closed, so the rift is reopened for the hits.
