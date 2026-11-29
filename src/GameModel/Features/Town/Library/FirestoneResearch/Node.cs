@@ -45,12 +45,9 @@ public class Node : GameElement
         return progressBar.IsVisible();
     }
 
-    private static bool _orderLogged;
-
     /// <summary>
-    ///     The numbers in the priority list count nodes top to bottom, left to right, as the player sees them. The
-    ///     game's own object names do not always follow that (tree 2 moves its nodes around, issue #10), so the nodes
-    ///     are numbered by where they sit. If positions cannot be read the name order is kept.
+    ///     Nodes sorted as the player sees them (top to bottom, left to right). Kept for the log that compares orders;
+    ///     the priority numbers themselves follow the game's list order.
     /// </summary>
     internal static GameElement[] OrderOnScreen(GameElement[] byName)
     {
@@ -64,15 +61,6 @@ public class Node : GameElement
         if (order == null) return byName;
 
         var sorted = order.Select(i => byName[i]).ToArray();
-        Logger.Debug("[Firestone Research] Node numbers 1 to " + sorted.Length + " are, in order: " +
-                     string.Join(", ", sorted.Select(node => node.Name)));
-        if (!_orderLogged && order.Where((value, index) => value != index).Any())
-        {
-            _orderLogged = true;
-            Logger.Info("[Firestone Research] This tree's node numbers follow the screen (top to bottom, left to " +
-                        "right), not the game's object names.");
-        }
-
         return sorted;
     }
 
@@ -109,17 +97,42 @@ public class Node : GameElement
         return rows.SelectMany(row => row.OrderBy(i => spots[i].x)).ToArray();
     }
 
+    private static string _lastOrdersLogged;
+
+    private static void LogOrders(GameElement[] hierarchy, string prefix)
+    {
+        if (hierarchy == null || hierarchy.Length < 2) return;
+        try
+        {
+            var byName = hierarchy.OrderBy(node => int.Parse(node.Name.Substring(prefix.Length))).ToArray();
+            var onScreen = OrderOnScreen(byName);
+            string Join(GameElement[] list) => string.Join(",", list.Select(node => node.Name.Substring(prefix.Length)));
+            var line = $"hierarchy {Join(hierarchy)} | name {Join(byName)} | screen {Join(onScreen)}";
+            if (line == _lastOrdersLogged) return;
+            _lastOrdersLogged = line;
+            var differ = Join(hierarchy) != Join(byName) || Join(hierarchy) != Join(onScreen);
+            if (differ)
+                Logger.Info("[Firestone Research] Node numbers follow the game's list order. Orders seen: " + line);
+            else Logger.Debug("[Firestone Research] Node orders agree: " + line);
+        }
+        catch (Exception e)
+        {
+            Logger.Debug("[Firestone Research] Could not compare node orders: " + e.Message);
+        }
+    }
+
     public IEnumerator Select(int id, Action<ResearchSelectionResult> selected)
     {
         var tree = GetTree();
         const string prefix = "firestoneResearch";
-        var nodes = OrderOnScreen(tree?.GetChildren()
-            .Select(node => (node, name: node.Name))
-            .Where(item => item.name.StartsWith(prefix, StringComparison.Ordinal) &&
-                           int.TryParse(item.name.Substring(prefix.Length), out _))
-            .OrderBy(item => int.Parse(item.name.Substring(prefix.Length)))
-            .Select(item => item.node)
-            .ToArray());
+        // Numbered in the order the game lists them under the tree, which is what a player who tried another bot
+        // with the same list got right (issue #10). The name order and the screen order are only logged, so a log
+        // shows whether the three ever differ.
+        var nodes = tree?.GetChildren()
+            .Where(node => node.Name.StartsWith(prefix, StringComparison.Ordinal) &&
+                           int.TryParse(node.Name.Substring(prefix.Length), out _))
+            .ToArray();
+        LogOrders(nodes, prefix);
         var child = nodes != null && id > 0 && id <= nodes.Length ? nodes[id - 1] : null;
         if (child == null || !IsActiveNode(child))
         {
@@ -129,7 +142,7 @@ public class Node : GameElement
 
         yield return new GameButton(parent: child).ClickUntil(() => Preview.IsVisible,
             opened => selected(opened ? ResearchSelectionResult.Selected : ResearchSelectionResult.Failed),
-            $"Firestone research {id} preview");
+            $"Firestone research {id} preview ({child.Name})");
     }
 
     public IEnumerator SelectAny(Action<ResearchSelectionResult> selected)

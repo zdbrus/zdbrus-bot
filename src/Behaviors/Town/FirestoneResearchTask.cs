@@ -166,7 +166,7 @@ public class FirestoneResearchTask : BotTask
             "Research Priority",
             $"FIRESTONE RESEARCH TALENT TREE PRIORITY CONFIGURATION. " +
             $"\nThis setting controls which talents are researched first based on their tree position. " +
-            $"\nTALENT IDs ARE ASSIGNED BY INDEX (ordered top to bottom, left to right within each tree screen). " +
+            $"\nTALENT IDs ARE ASSIGNED BY INDEX (in the order the game lists them within each tree). " +
             $"\nValid IDs for user input range from 1 to 16. " +
             $"\nYou may specify any combination of IDs from 1 to 16, in any order you prefer. The bot will follow the exact order you provide. " +
             $"\nTREE I EXAMPLE - ID 1=Attribute damage, ID 2=Attribute health, ID 3=Attribute armor, ID 4=Fist fight, ID 5=Guardian power, ID 6=Projectiles, " +

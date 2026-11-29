@@ -1,5 +1,8 @@
 ﻿# Changelog
 
+## 0.7.80 (2026-11-28)
+- **Firestone Research numbers follow the game's own list order within a tree** (the way another bot's list that a player confirmed working does), instead of screen position from 0.7.74 and object-name order before that. The log now shows the research that was opened by its object name, and logs the hierarchy, name and screen orders whenever they differ, so a wrong pick can be traced from one log.
+
 ## 0.7.79 (2026-11-28)
 - **Daily Liberation Missions work on any campaign difficulty.** The task only understood 1 and 2 stars, so a campaign on 3 stars stopped at once, every 4 hours, with "Could not identify the current star difficulty (3)". It now steps from whatever difficulty the campaign is on, and puts the campaign back on that difficulty afterwards. New choices: Current difficulty and Every unlocked difficulty (Easy, Normal and Both still work).
 - **Stage Fallback no longer falls back forever.** With a fallback time shorter than Minutes Between Tries, the bot fell back again at every retry and never pressed Boss. After a fall back it now tries the boss once at the new stage before the time limit can apply again.
