@@ -273,6 +273,11 @@ internal static class Program
             Check(PlayerStats.TryGetCurrentStage(out stage) && stage == 1055, "Stage progress was cached.");
             battle.Stage = 1;
             Check(PlayerStats.TryGetCurrentStage(out stage) && stage == 1, "A stage reset was not observed.");
+            battle.MaxStage = 1060;
+            Check(PlayerStats.TryGetMaxStage(out var maxStage) && maxStage == 1060, "The highest stage was not read.");
+            battle.MaxStage = 0;
+            Check(!PlayerStats.TryGetMaxStage(out maxStage) && maxStage == 0, "An invalid highest stage was accepted.");
+            battle.MaxStage = 100;
             foreach (var invalid in new[] { 0, -1 })
             {
                 battle.Stage = invalid;

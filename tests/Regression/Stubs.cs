@@ -894,6 +894,9 @@ namespace Il2Cpp
         public bool IsHeroFighting(int id) => Fighting.Contains(id);
         public int CurrentStageNumber => ThrowOnRead
             ? throw new InvalidOperationException("stage read failed") : Stage;
+        public int MaxStage = 100;
+        public int MaxStageNumber => ThrowOnRead
+            ? throw new InvalidOperationException("max stage read failed") : MaxStage;
     }
 
     public class TalentsInteraction : UnityEngine.Component { public Talents talent; }
