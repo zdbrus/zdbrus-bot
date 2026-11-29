@@ -1146,10 +1146,13 @@ public class BossRetryTask : BotTask
 {
     private const string Fight = P.Battle + "/rightSideUI/fightBossButton";
     private const string GoBackStage = P.Battle + "/topSideUI/stageProgression/goBackStage";
+    private const string GoForthStage = P.Battle + "/topSideUI/stageProgression/goForthStage";
     private MelonPreferences_Entry<int> _minutes;
     private MelonPreferences_Entry<bool> _fallback;
     private MelonPreferences_Entry<int> _fallbackStages;
     private MelonPreferences_Entry<int> _fallbackMinutes;
+    private MelonPreferences_Entry<bool> _climbBack;
+    private bool _fellBack;
     private int _lastAttemptStage;
     private int _trackedStage;
     private DateTime _stageSince;
@@ -1172,6 +1175,9 @@ public class BossRetryTask : BotTask
         _fallbackMinutes = c.CreateEntry("fallback_minutes", 30, "Max Minutes At One Stage",
             "Fall back after this long at the same stage even without a lost boss. 0 = only after a lost boss. " +
             "Up to 240. Default: 30.");
+        _climbBack = c.CreateEntry("climb_back", true, "Climb Back After Fallback",
+            "After a fall back, return to your highest stage with the next-stage arrow before pressing Boss. " +
+            "Only applies after the bot itself fell back. Default: on.");
     }
 
     public override IEnumerator Execute()
@@ -1184,6 +1190,35 @@ public class BossRetryTask : BotTask
             _trackedStage = stage;
             _stageSince = now;
         }
+
+        if (_fellBack && _climbBack.Value && stageKnown && PlayerStats.TryGetMaxStage(out var maxStage) &&
+            stage < maxStage)
+        {
+            var forth = Ui.Find(GoForthStage);
+            if (Ui.Clickable(forth))
+            {
+                Logger.Info($"[Boss Retry] Climbing back from stage {stage} to your highest stage {maxStage} before the boss.");
+                yield return StepStages(forth, stage, maxStage, true, _ => { });
+                if (PlayerStats.TryGetCurrentStage(out var climbed))
+                {
+                    stage = climbed;
+                    if (stage != _trackedStage)
+                    {
+                        _trackedStage = stage;
+                        _stageSince = DateTime.Now;
+                    }
+                }
+
+                var fightUp = false;
+                yield return Ui.WaitUntil(() => Ui.Clickable(Fight), value => fightUp = value, 3f);
+                if (stage < maxStage)
+                    Logger.Warning($"[Boss Retry] Could only climb back to stage {stage} of {maxStage}; trying the boss from there.");
+            }
+            else
+                Logger.Warning($"[Boss Retry] You are at stage {stage} of {maxStage} but the next-stage arrow is not available.");
+        }
+
+        if (stageKnown && PlayerStats.TryGetMaxStage(out var maxNow) && stage >= maxNow) _fellBack = false;
 
         if (!Ui.Clickable(Fight))
         {
@@ -1223,6 +1258,7 @@ public class BossRetryTask : BotTask
                 _trackedStage = reached;
                 _stageSince = DateTime.Now;
                 _triedBossSinceFallback = false;
+                _fellBack = true;
                 Logger.Info($"[Boss Retry] Now farming stage {reached}; next try in {Math.Max(1, _minutes.Value)} minute(s).");
                 yield break;
             }
@@ -1260,8 +1296,17 @@ public class BossRetryTask : BotTask
             yield break;
         }
 
+        yield return StepStages(control, stage, target, false, reached);
+    }
+
+    /// <summary>
+    ///     Presses a stage arrow until the live stage reaches the target, going down (previous-stage arrow) or up
+    ///     (next-stage arrow). Every press must move the stage, or it stops.
+    /// </summary>
+    private IEnumerator StepStages(Transform control, int stage, int target, bool up, Action<int> reached)
+    {
         var current = stage;
-        for (var press = 0; press < (stage - target) * 2 && current > target; press++)
+        for (var press = 0; press < Math.Abs(stage - target) * 2 && (up ? current < target : current > target); press++)
         {
             // Right after a step the game can leave the arrow switched off for a moment while the stage changes. Wait
             // for it instead of stopping after one stage (issue #10: 2 stages asked, 1 taken).
@@ -1270,14 +1315,14 @@ public class BossRetryTask : BotTask
                 yield return Ui.WaitUntil(() => Ui.Clickable(control), value => ready = value, 3f);
             if (!ready)
             {
-                Logger.Warning($"[Boss Retry] '{control.name}' stayed unavailable; Stage Fallback stopped at {current}.");
+                Logger.Warning($"[Boss Retry] '{control.name}' stayed unavailable; the stage change stopped at {current}.");
                 break;
             }
 
             var before = current;
-            yield return Ui.Click(control, 1f, $"previous stage ({before} to {before - 1})");
+            yield return Ui.Click(control, 1f, up ? $"next stage ({before} to {before + 1})" : $"previous stage ({before} to {before - 1})");
             var changed = false;
-            yield return Ui.WaitUntil(() => PlayerStats.TryGetCurrentStage(out var now) && now < before,
+            yield return Ui.WaitUntil(() => PlayerStats.TryGetCurrentStage(out var now) && (up ? now > before : now < before),
                 value => changed = value, 2f);
 
             // The arrow is a hold-to-repeat control (RepeatAction): the game may listen for the pointer going
@@ -1285,22 +1330,22 @@ public class BossRetryTask : BotTask
             if (!changed)
             {
                 Ui.PointerClick(control);
-                yield return Ui.WaitUntil(() => PlayerStats.TryGetCurrentStage(out var now) && now < before,
+                yield return Ui.WaitUntil(() => PlayerStats.TryGetCurrentStage(out var now) && (up ? now > before : now < before),
                     value => changed = value, 2f);
-                if (changed) Logger.Info("[Boss Retry] The previous-stage arrow answers a pointer press.");
+                if (changed) Logger.Info("[Boss Retry] The stage arrow answers a pointer press.");
             }
 
             if (!changed)
             {
                 yield return Ui.PointerHold(control, 0.6f);
-                yield return Ui.WaitUntil(() => PlayerStats.TryGetCurrentStage(out var now) && now < before,
+                yield return Ui.WaitUntil(() => PlayerStats.TryGetCurrentStage(out var now) && (up ? now > before : now < before),
                     value => changed = value, 3f);
-                if (changed) Logger.Info("[Boss Retry] The previous-stage arrow answers a pointer hold.");
+                if (changed) Logger.Info("[Boss Retry] The stage arrow answers a pointer hold.");
             }
 
-            if (!changed || !PlayerStats.TryGetCurrentStage(out current) || current >= before)
+            if (!changed || !PlayerStats.TryGetCurrentStage(out current) || (up ? current <= before : current >= before))
             {
-                Logger.Warning($"[Boss Retry] '{control.name}' did not lower the stage; Stage Fallback stopped at {before}.");
+                Logger.Warning($"[Boss Retry] '{control.name}' did not change the stage; the stage change stopped at {before}.");
                 current = before;
                 break;
             }

@@ -67,6 +67,27 @@ public static class PlayerStats
         }
     }
 
+    /// <summary>The highest stage the player has reached, read from the game. False when it cannot be read.</summary>
+    public static bool TryGetMaxStage(out int stage)
+    {
+        stage = 0;
+        try
+        {
+            if (!GameInitialize.HasGameLoaded()) return false;
+            var battle = GameInitialize.HandlerLoader?.MainBattle;
+            if (battle == null) return false;
+            int max = battle.MaxStageNumber;
+            if (max <= 0) return false;
+            stage = max;
+            return true;
+        }
+        catch (Exception e)
+        {
+            FailOnce($"maxstage|{e.GetType().Name}|{e.Message}", $"Max stage read failed: {e.GetType().Name} - {e.Message}");
+            return false;
+        }
+    }
+
     /// <summary>0 when the game is not in a state where the level can be read.</summary>
     private static int ReadLevel()
     {

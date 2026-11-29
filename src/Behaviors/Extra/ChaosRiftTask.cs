@@ -31,6 +31,7 @@ public class ChaosRiftTask : BotTask
     private DateTime _idleQuietUntil;
     private DateTime _holyQuietUntil;
     private bool _moreHitsPending;
+    private MelonPreferences_Entry<bool> _useEclipse;
     private int _hits;
     private int _purchases;
 
@@ -84,6 +85,9 @@ public class ChaosRiftTask : BotTask
     {
         _buyStones = c.CreateEntry("buy_eclipse_stones", true, "Buy Eclipse Stones",
             "Spends dark runes on eclipse stones in the rift shop, then hits with them.");
+        _useEclipse = c.CreateEntry("use_eclipse_stones", true, "Use Eclipse Stones",
+            "Hit with eclipse stones when the moonstones run out. Turn off to keep and stock them: the bot then only " +
+            "hits while it has moonstones. Default: on.");
         _buyTomes = c.CreateEntry("buy_tomes", true, "Buy Tomes Of Power",
             "Spends dark runes on the current god's Tome of Power.");
         _holyUpgrades = c.CreateEntry("holy_damage_upgrades", true, "Holy Damage Upgrades",
@@ -207,8 +211,10 @@ public class ChaosRiftTask : BotTask
 
     private IEnumerator HitAll()
     {
-        // Moon stones go first; the game switches the same button to eclipse stones when they run out.
-        while (_hits < 30 && (Ui.NumberAt(Moon) > 0 || Ui.NumberAt(Eclipse) > 0) && Ui.Clickable(Hit))
+        // Moon stones go first; the game switches the same button to eclipse stones when they run out, so with
+        // "Use Eclipse Stones" off the bot stops before that switch happens.
+        var useEclipse = _useEclipse?.Value != false;
+        while (_hits < 30 && (Ui.NumberAt(Moon) > 0 || (useEclipse && Ui.NumberAt(Eclipse) > 0)) && Ui.Clickable(Hit))
         {
             var moonBefore = Ui.NumberAt(Moon);
             var eclipseBefore = Ui.NumberAt(Eclipse);
@@ -226,6 +232,9 @@ public class ChaosRiftTask : BotTask
             yield return Ui.CloseRewards();
             _hits++;
         }
+
+        if (!useEclipse && Ui.NumberAt(Moon) <= 0 && Ui.NumberAt(Eclipse) > 0)
+            Logger.Info($"[Chaos Rift] Out of moonstones; keeping {Ui.NumberAt(Eclipse):0} eclipse stone(s) as set.");
     }
 
     private IEnumerator Buy(string item)

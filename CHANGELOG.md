@@ -1,5 +1,9 @@
 ﻿# Changelog
 
+## 0.7.81 (2026-11-29)
+- **Boss Retry climbs back to your highest stage after a fall back.** After Stage Fallback, the next retry pressed nothing when the Boss button was not available at the lower stage (nothing in the log). It now presses the next-stage arrow until it is back on your highest stage, then presses Boss. Only after the bot itself fell back, so a stage you chose to farm is left alone. New setting "Climb Back After Fallback" (on by default).
+- **Chaos Rift: new setting "Use Eclipse Stones" (on by default).** Turn it off to keep and stock eclipse stones: the bot then only hits while it has moonstones.
+
 ## 0.7.80 (2026-11-28)
 - **Firestone Research numbers follow the game's own list order within a tree** (the way another bot's list that a player confirmed working does), instead of screen position from 0.7.74 and object-name order before that. The log now shows the research that was opened by its object name, and logs the hierarchy, name and screen orders whenever they differ, so a wrong pick can be traced from one log.
 
