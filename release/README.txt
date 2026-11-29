@@ -59,6 +59,8 @@ soon as a task is approaching.
 Wait For Player (F1 > General, default 20 seconds): after you click, type, scroll or move the mouse the
 bot opens or closes nothing for that long, on any screen; a screen you opened stays yours 3x as long (the hub a task leaves open does not count, and is closed after a 10 second pause).
 AutoUpgrade and the idle cleanup wait too. Temple Prestige checks no longer close screens; Boss Retry never waits.
+Boss Retry logs every boss result right after the press: "Attempt N at stage S: boss beaten" or "boss not
+beaten", with Stage Fallback on or off. A fight still running after the wait is logged at the next try.
 Stage Fallback (F1 > Boss Retry, off by default): after a lost boss, or after Max Minutes At One Stage
 (default 30; 0 = only after a lost boss), step back Stages To Fall Back (default 3) and try again after
 Minutes Between Tries. Each step must lower the live stage or the fallback stops. If the previous-stage

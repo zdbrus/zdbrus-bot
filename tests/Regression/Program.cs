@@ -49,6 +49,7 @@ internal static class Program
             Test("blocked prestige previews preserve the hourly sample and retry safely", PrestigeBlockedPreview);
             Test("free pickaxe claims distinguish unreadable data from success", LogIssueTests.FreePickaxeClaims);
             Test("Stage Fallback decides on a lost boss or time at one stage (#6)", IssueEightTests.StageFallbackDecisions);
+            Test("every boss press logs beaten or not, with Stage Fallback on or off", IssueEightTests.BossResults);
             Test("free pickaxes wait for the threshold instead of every pickaxe (#8)", IssueEightTests.PickaxesWaitForThreshold);
             Test("Chaos Rift is not reopened when there is nothing to do (#8)", IssueEightTests.ChaosRiftIdleVisits);
             Test("Chaos Rift claims mail, buys, upgrades and spends knowledge before the hits (#12)", IssueEightTests.ChaosRiftHitsLast);

@@ -1160,6 +1160,8 @@ public class BossRetryTask : BotTask
     private bool _noControlLogged;
     private bool _fightMissingLogged;
     private bool _movedFightLogged;
+    private int _pendingStage;
+    private int _pendingAttempt;
     protected override bool EnabledByDefault => true;
 
     /// <summary>Pressing "Boss" works with a menu open, so the player's screen is never closed for it.</summary>
@@ -1190,6 +1192,14 @@ public class BossRetryTask : BotTask
         {
             _trackedStage = stage;
             _stageSince = now;
+        }
+
+        // A press whose fight was still running when the last run ended: log its result now, before the climb
+        // back below can move the stage.
+        if (_pendingStage > 0)
+        {
+            var result = BossResultPolicy.Decide(_pendingStage, stageKnown, stage, Ui.Clickable(FindFightButton()));
+            if (result != BossResult.Pending) LogResult(result, stage);
         }
 
         if (_fellBack && _climbBack.Value && stageKnown && PlayerStats.TryGetMaxStage(out var maxStage) &&
@@ -1278,8 +1288,72 @@ public class BossRetryTask : BotTask
             _lastAttemptStage = stage;
             _triedBossSinceFallback = true;
             var attempts = BossAttemptTracker.RecordAttempt(stage);
-            Logger.Info($"[Boss Retry] Attempt {attempts} at stage {stage}.");
+            yield return AwaitResult(stage, attempts);
         }
+    }
+
+    /// <summary>
+    ///     Waits for the fight a press started and logs whether the boss was beaten, with the attempt number, whether
+    ///     Stage Fallback is on or off. The "Boss" button must first go down (the fight started) before its coming
+    ///     back up at the same stage counts as a loss; otherwise a button that had not reacted yet would read as
+    ///     a lost boss. A result not seen within the wait is logged at the next try.
+    /// </summary>
+    private IEnumerator AwaitResult(int stage, int attempt)
+    {
+        _pendingStage = stage;
+        _pendingAttempt = attempt;
+        var budget = BossResultPolicy.WaitSeconds(BotSettings.MaxTaskRuntime);
+        var start = Time.unscaledTime;
+        var fightStarted = false;
+        yield return Ui.WaitUntil(() => !Ui.Clickable(FindFightButton()) || StageAbove(stage),
+            value => fightStarted = value, Math.Min(3f, budget));
+
+        var result = BossResult.Pending;
+        if (fightStarted)
+        {
+            var left = Math.Max(0f, budget - (Time.unscaledTime - start));
+            yield return Ui.WaitUntil(() =>
+            {
+                var known = PlayerStats.TryGetCurrentStage(out var now);
+                result = BossResultPolicy.Decide(stage, known, now, Ui.Clickable(FindFightButton()));
+                return result != BossResult.Pending;
+            }, _ => { }, left);
+        }
+
+        if (result != BossResult.Pending)
+        {
+            PlayerStats.TryGetCurrentStage(out var after);
+            LogResult(result, after);
+            yield break;
+        }
+
+        Logger.Info($"[Boss Retry] Attempt {attempt} at stage {stage}: " +
+                    (fightStarted
+                        ? $"the fight is still running after {budget:0} s"
+                        : "the Boss button did not change after the press") +
+                    "; the result will be logged at the next try.");
+    }
+
+    private static bool StageAbove(int stage) => PlayerStats.TryGetCurrentStage(out var now) && now > stage;
+
+    private void LogResult(BossResult result, int stageNow)
+    {
+        var head = $"[Boss Retry] Attempt {_pendingAttempt} at stage {_pendingStage}: ";
+        switch (result)
+        {
+            case BossResult.Beaten:
+                Logger.Info(head + $"boss beaten (now at stage {stageNow}).");
+                break;
+            case BossResult.NotBeaten:
+                Logger.Info(head + "boss not beaten.");
+                break;
+            default:
+                Logger.Info(head + $"result unknown; the stage is now {stageNow}.");
+                break;
+        }
+
+        _pendingStage = 0;
+        _pendingAttempt = 0;
     }
 
     /// <summary>

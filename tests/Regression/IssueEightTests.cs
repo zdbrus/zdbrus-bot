@@ -55,6 +55,27 @@ internal static class IssueEightTests
             "The fallback target ignored its limits.");
     }
 
+    public static void BossResults()
+    {
+        Check(BossResultPolicy.Decide(200, true, 201, false) == BossResult.Beaten,
+            "A stage past the pressed one was not read as a beaten boss.");
+        Check(BossResultPolicy.Decide(200, true, 201, true) == BossResult.Beaten,
+            "The Boss button at the next stage hid a beaten boss.");
+        Check(BossResultPolicy.Decide(200, true, 200, true) == BossResult.NotBeaten,
+            "The Boss button back up at the same stage was not read as a lost boss.");
+        Check(BossResultPolicy.Decide(200, true, 200, false) == BossResult.Pending,
+            "A fight still running was given a result.");
+        Check(BossResultPolicy.Decide(200, false, 0, true) == BossResult.Pending,
+            "An unreadable stage was given a result.");
+        Check(BossResultPolicy.Decide(200, true, 1, true) == BossResult.Unknown,
+            "A stage below the pressed one (a prestige) was read as won or lost.");
+        Check(BossResultPolicy.Decide(0, true, 200, true) == BossResult.Pending,
+            "A result was given with no press recorded.");
+        Check(BossResultPolicy.WaitSeconds(120f) == 30f && BossResultPolicy.WaitSeconds(10f) == 2f &&
+              BossResultPolicy.WaitSeconds(3600f) == 30f && BossResultPolicy.WaitSeconds(4f) == 0f,
+            "The result wait does not stay inside Max Task Runtime.");
+    }
+
     public static void PickaxesWaitForThreshold()
     {
         var now = new DateTime(2026, 11, 25, 12, 0, 0);
