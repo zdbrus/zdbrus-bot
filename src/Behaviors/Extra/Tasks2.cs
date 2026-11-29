@@ -1159,6 +1159,7 @@ public class BossRetryTask : BotTask
     private bool _triedBossSinceFallback = true;
     private bool _noControlLogged;
     private bool _fightMissingLogged;
+    private bool _movedFightLogged;
     protected override bool EnabledByDefault => true;
 
     /// <summary>Pressing "Boss" works with a menu open, so the player's screen is never closed for it.</summary>
@@ -1210,7 +1211,7 @@ public class BossRetryTask : BotTask
                 }
 
                 var fightUp = false;
-                yield return Ui.WaitUntil(() => Ui.Clickable(Fight), value => fightUp = value, 3f);
+                yield return Ui.WaitUntil(() => Ui.Clickable(FindFightButton()), value => fightUp = value, 3f);
                 if (stage < maxStage)
                     Logger.Warning($"[Boss Retry] Could only climb back to stage {stage} of {maxStage}; trying the boss from there.");
             }
@@ -1220,13 +1221,14 @@ public class BossRetryTask : BotTask
 
         if (stageKnown && PlayerStats.TryGetMaxStage(out var maxNow) && stage >= maxNow) _fellBack = false;
 
-        if (!Ui.Clickable(Fight))
+        var fight = FindFightButton();
+        if (!Ui.Clickable(fight))
         {
             // Silent before: with a menu open the button may be hidden or disabled, and nothing said so (issue #10).
             if (!_fightMissingLogged)
             {
                 _fightMissingLogged = true;
-                var button = Ui.Find(Fight);
+                var button = fight;
                 var open = string.Join(", ", Ui.VisibleChildren(P.Menus).Select(c => c.name));
                 Logger.Warning("[Boss Retry] The Boss button is not available, so no try was made " +
                                $"(button {(button == null ? "missing" : button.gameObject.activeInHierarchy ? "visible but disabled" : "hidden")}, " +
@@ -1237,6 +1239,12 @@ public class BossRetryTask : BotTask
         }
 
         _fightMissingLogged = false;
+        if (!_movedFightLogged && fight != Ui.Find(Fight))
+        {
+            _movedFightLogged = true;
+            Logger.Info($"[Boss Retry] The Boss button is not in the side bar; using '{(fight.parent != null ? fight.parent.name + "/" : "")}{fight.name}'.");
+        }
+
         if (!stageKnown)
             Logger.Warning("[Boss Retry] Stage data unavailable; this retry will not count toward prestige.");
 
@@ -1264,7 +1272,7 @@ public class BossRetryTask : BotTask
             }
         }
 
-        yield return Ui.Click(Fight, 1f, stageKnown ? $"fight boss at stage {stage}" : "fight boss (stage unavailable)");
+        yield return Ui.Click(fight, 1f, stageKnown ? $"fight boss at stage {stage}" : "fight boss (stage unavailable)");
         if (stageKnown)
         {
             _lastAttemptStage = stage;
@@ -1272,6 +1280,33 @@ public class BossRetryTask : BotTask
             var attempts = BossAttemptTracker.RecordAttempt(stage);
             Logger.Info($"[Boss Retry] Attempt {attempts} at stage {stage}.");
         }
+    }
+
+    /// <summary>
+    ///     The "Boss" button. It normally sits in the right side bar, but with the Upgrades panel open the game moves
+    ///     it to the middle of the screen under another parent (issue #12: "button missing, open menus: Upgrades").
+    ///     So: the usual path first, then any button named like it on the battle screen or the menu canvas.
+    /// </summary>
+    private static Transform FindFightButton()
+    {
+        var usual = Ui.Find(Fight);
+        if (Ui.Clickable(usual)) return usual;
+        Transform hidden = usual;
+        foreach (var rootPath in new[] { P.Battle, P.Canvas })
+        {
+            var root = Ui.Find(rootPath);
+            if (root == null) continue;
+            foreach (var t in root.GetComponentsInChildren<Transform>(false))
+            {
+                if (t == null) continue;
+                var name = t.name.ToLowerInvariant();
+                if (!name.Contains("fightboss") && !(name.Contains("boss") && name.Contains("fight"))) continue;
+                if (Ui.Clickable(t)) return t;
+                hidden ??= t;
+            }
+        }
+
+        return hidden;
     }
 
     /// <summary>

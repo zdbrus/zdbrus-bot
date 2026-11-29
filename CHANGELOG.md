@@ -1,5 +1,8 @@
 ﻿# Changelog
 
+## 0.7.82 (2026-11-29)
+- **Boss Retry finds the Boss button with the Upgrades panel open.** The game moves the button to the middle of the screen under another parent while Upgrades is open, so the bot logged "button missing, open menus: Upgrades" and made no try (issue #12). It now looks for the button wherever the game put it, and logs once where it found it.
+
 ## 0.7.81 (2026-11-29)
 - **Boss Retry climbs back to your highest stage after a fall back.** After Stage Fallback, the next retry pressed nothing when the Boss button was not available at the lower stage (nothing in the log). It now presses the next-stage arrow until it is back on your highest stage, then presses Boss. Only after the bot itself fell back, so a stage you chose to farm is left alone. New setting "Climb Back After Fallback" (on by default).
 - **Chaos Rift: new setting "Use Eclipse Stones" (on by default).** Turn it off to keep and stock eclipse stones: the bot then only hits while it has moonstones.
