@@ -257,6 +257,87 @@ internal static class IssueEightTests
         Check(task.IsNotificationVisible(), "The rift stayed muted after its idle wait.");
     }
 
+    /// <summary>Events written by the stand-in Mail and Forbidden Knowledge tasks and the rift fixture.</summary>
+    internal static readonly List<string> RiftEvents = new();
+
+    public static void ChaosRiftHitsLast()
+    {
+        GameObject.Clear();
+        Ui.Texts.Clear();
+        Ui.Numbers.Clear();
+        Logger.Messages.Clear();
+        RiftEvents.Clear();
+        BotManager.Tasks.Clear();
+        var now = DateTime.Now;
+        var task = new ChaosRiftTask(() => now);
+        task.InitializeConfig("test");
+        task.SetEnabledFromStatus(true);
+        var settings = MelonPreferences.Categories["chaos_rift"].Entries;
+        ((MelonPreferences_Entry<bool>)settings["buy_eclipse_stones"]).Value = false;
+        ((MelonPreferences_Entry<bool>)settings["buy_tomes"]).Value = true;
+        ((MelonPreferences_Entry<string>)settings["holy_guardians"]).Value = "";
+        var mail = new MailTask();
+        mail.InitializeConfig("test");
+        mail.SetEnabledFromStatus(true);
+        var knowledge = new ForbiddenKnowledgeTask();
+        knowledge.InitializeConfig("test");
+        knowledge.SetEnabledFromStatus(true);
+        BotManager.Tasks.Add(mail);
+        BotManager.Tasks.Add(knowledge);
+
+        const string moon = "menus/ChaosRift/UIElements/counters/currencyInteraction (MoonStone)/quantity";
+        var rift = GameObject.CreatePath("menus/ChaosRift");
+        rift.activeSelf = false;
+        GameObject.CreatePath("notifications/ChaosRift").AddComponent<Button>().onClick.Action =
+            () => rift.activeSelf = true;
+        GameObject.CreatePath("menus/ChaosRift/closeButton").AddComponent<Button>().onClick.Action =
+            () => rift.activeSelf = false;
+        Ui.Numbers[moon] = 2;
+        Ui.Numbers["menus/ChaosRift/UIElements/counters/currencyInteraction (EclipseStone)/quantity"] = 0;
+        GameObject.CreatePath("menus/ChaosRift/UIElements/godParent/hitButton").AddComponent<Button>().onClick.Action =
+            () => { Ui.Numbers[moon]--; RiftEvents.Add("hit"); };
+
+        var shop = GameObject.CreatePath("menus/ChaosRiftShop/bg");
+        shop.activeSelf = false;
+        GameObject.CreatePath("menus/ChaosRift/UIElements/actionButtons/shop").AddComponent<Button>().onClick.Action =
+            () => { shop.activeSelf = true; RiftEvents.Add("shop"); };
+        GameObject.CreatePath("menus/ChaosRiftShop/bg/submenuButtons/supplies/button").AddComponent<Button>();
+        GameObject.CreatePath("menus/ChaosRiftShop/closeButton").AddComponent<Button>().onClick.Action =
+            () => shop.activeSelf = false;
+        const string tome = "menus/ChaosRiftShop/bg/submenus/supplies/items/tomeOfPower/claimBg/purchaseButton";
+        const string runes = "menus/ChaosRiftShop/bg/counters/currencyInteraction (DarkRune)/quantity";
+        Ui.Numbers[tome + "/priceHolder/purchaseCost"] = 10;
+        Ui.Numbers[runes] = 25;
+        GameObject.CreatePath("menus/ChaosRiftShop/bg/counters/currencyInteraction (DarkRune)/quantity");
+        GameObject.CreatePath(tome + "/priceHolder/purchaseCost");
+        GameObject.CreatePath(tome).AddComponent<Button>().onClick.Action =
+            () => { Ui.Numbers[runes] -= 10; RiftEvents.Add("tome"); };
+
+        Run(task.Execute());
+        BotManager.Tasks.Clear();
+
+        var order = string.Join(",", RiftEvents);
+        Check(RiftEvents.Count > 0 && RiftEvents[0] == "mail", "The last boss's mail was not claimed first: " + order);
+        var firstHit = RiftEvents.IndexOf("hit");
+        Check(firstHit > 0 && RiftEvents.Skip(firstHit).All(e => e == "hit") && RiftEvents.Count(e => e == "hit") == 2,
+            "A hit was made before the supplies and Forbidden Knowledge were done: " + order);
+        Check(RiftEvents.IndexOf("shop") < RiftEvents.IndexOf("tome") && RiftEvents.IndexOf("tome") >= 0,
+            "The tomes were not bought from the shop before the fight: " + order);
+        Check(RiftEvents.LastIndexOf("tome") < RiftEvents.IndexOf("knowledge") && RiftEvents.IndexOf("knowledge") < firstHit,
+            "Forbidden Knowledge did not run after the tomes and before the first hit: " + order);
+        Check(!rift.activeSelf, "The rift stayed open after the visit.");
+    }
+
+    private sealed class MailTask : Firebot.Core.Tasks.BotTask
+    {
+        public override IEnumerator Execute() { RiftEvents.Add("mail"); yield break; }
+    }
+
+    private sealed class ForbiddenKnowledgeTask : Firebot.Core.Tasks.BotTask
+    {
+        public override IEnumerator Execute() { RiftEvents.Add("knowledge"); yield break; }
+    }
+
     public static void TempleChecksWithoutScreen()
     {
         GameObject.Clear();

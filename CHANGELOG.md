@@ -1,5 +1,9 @@
 ﻿# Changelog
 
+## 0.7.83 (2026-11-29)
+- **Daily and weekly quests claim every reward, not just the first (issue #12).** The game re-sorts the quest list after each claim, and the bot walked it by position, so it claimed one daily reward and moved on to weekly. It now looks for the first claim button still lit, from the top, until none is left on each tab.
+- **Chaos Rift does the boss fight last (issue #12).** A visit now collects the last boss's reward from mail first (when Mail is on), buys the supplies, does the holy damage upgrades, spends the tomes on Forbidden Knowledge (when Forbidden Knowledge is on), and only then hits. Before, it hit first and bought afterwards, so the hits were made without the extra damage. Forbidden Knowledge needs the rift screen closed, so the rift is reopened for the hits.
+
 ## 0.7.82 (2026-11-29)
 - **Boss Retry finds the Boss button with the Upgrades panel open.** The game moves the button to the middle of the screen under another parent while Upgrades is open, so the bot logged "button missing, open menus: Upgrades" and made no try (issue #12). It now looks for the button wherever the game put it, and logs once where it found it.
 

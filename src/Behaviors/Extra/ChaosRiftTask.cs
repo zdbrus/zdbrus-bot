@@ -119,10 +119,9 @@ public class ChaosRiftTask : BotTask
         // sees it and never starts its own wait; the bubble then lit the rift again every three minutes.
         if (_holyUpgrades.Value && Ui.Visible(P.Notifications + "/GuardianHolyUpgrade"))
             _holyQuietUntil = _now().AddHours(3);
-        if (Ui.Visible(P.Notifications + "/ChaosRift"))
-            yield return Ui.Click(P.Notifications + "/ChaosRift", 2f);
-        else
-            yield return Ui.OpenGuildBuilding("chaosRift");
+        // The last boss's reward arrives by mail, so it is collected before anything is bought or upgraded.
+        yield return RunTask("MailTask", "claims the last boss reward first");
+        yield return OpenRift();
         if (!Ui.Visible(R))
         {
             const string message = P.Popups + "/GenericMessage/bg";
@@ -146,8 +145,8 @@ public class ChaosRiftTask : BotTask
             yield break;
         }
 
-        yield return HitAll();
-
+        // Hits come last (issue #12): the supplies, the holy damage upgrades and the Forbidden Knowledge bought with
+        // the tomes all raise the damage a hit does, and a hit made before them loses that damage for the whole boss.
         if (_buyStones.Value || _buyTomes.Value)
         {
             yield return Ui.Click(UI + "/actionButtons/shop", 2f);
@@ -158,7 +157,6 @@ public class ChaosRiftTask : BotTask
                 if (_buyTomes.Value) yield return Buy("tomeOfPower");
                 if (_buyStones.Value) yield return Buy("moonstoneOne");
                 yield return Ui.Click(P.Menus + "/ChaosRiftShop/closeButton", 1.5f);
-                yield return HitAll();
             }
         }
 
@@ -169,6 +167,24 @@ public class ChaosRiftTask : BotTask
             yield return Ui.Click(UI + "/actionButtons/upgrades", 2f);
             yield return HolyUpgrades();
         }
+
+        // Forbidden Knowledge spends the tomes just bought; it is its own screen, so the rift is left for it and
+        // opened again for the hits.
+        if (IsTaskReady("ForbiddenKnowledgeTask"))
+        {
+            yield return Ui.Click(R + "/closeButton", 1.5f);
+            yield return RunTask("ForbiddenKnowledgeTask", "spends the tomes before the fight");
+            yield return OpenRift();
+            if (!Ui.Visible(R))
+            {
+                Logger.Warning("[Chaos Rift] The Chaos Rift screen did not open again after Forbidden Knowledge; hitting later.");
+                _moreHitsPending = true;
+                NextRunTime = _now().AddMinutes(10);
+                yield break;
+            }
+        }
+
+        yield return HitAll();
 
         if (_hits >= 30)
         {
@@ -184,6 +200,38 @@ public class ChaosRiftTask : BotTask
         }
 
         yield return Ui.Click(R + "/closeButton");
+    }
+
+    private IEnumerator OpenRift()
+    {
+        if (Ui.Visible(P.Notifications + "/ChaosRift"))
+            yield return Ui.Click(P.Notifications + "/ChaosRift", 2f);
+        else
+            yield return Ui.OpenGuildBuilding("chaosRift");
+    }
+
+    /// <summary>A sibling task that is on and unlocked, found by class name so this task needs no reference to it.</summary>
+    private static BotTask Sibling(string className)
+    {
+        foreach (var task in BotManager.AllTasks)
+            if (task.GetType().Name == className && task.IsEnabled && !task.IsLocked)
+                return task;
+        return null;
+    }
+
+    private static bool IsTaskReady(string className) => Sibling(className) != null;
+
+    /// <summary>
+    ///     Runs another task in the middle of this visit, as the scheduler would, when the player has it turned on.
+    /// </summary>
+    private IEnumerator RunTask(string className, string why)
+    {
+        var task = Sibling(className);
+        if (task == null) yield break;
+        Logger.Info($"[Chaos Rift] Running {task.SectionTitle} now: it {why}.");
+        yield return task.Execute();
+        task.LastRunTime = _now();
+        task.EnsureScheduled();
     }
 
     private IEnumerator HolyUpgrades()

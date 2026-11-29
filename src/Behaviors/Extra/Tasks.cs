@@ -1402,28 +1402,35 @@ public class QuestsTask : BotTask
         {
             if (stalled) break;
             yield return Ui.Click(Q + "/submenuButtons/" + tab, 1.5f);
-            foreach (var scroll in Ui.VisibleChildren(Q + "/submenus").ToList())
+            // The game re-sorts the list after every claim, so walking it by position skipped rewards (issue #12: only
+            // the first daily reward was claimed before the bot moved on to weekly). Each pass looks for the first
+            // claim button that is still lit, from the top, until none is left.
+            Transform previous = null;
+            for (var pass = 0; pass < MaxClaimsPerTab; pass++)
             {
-                if (stalled) break;
-                var grid = scroll.Find("Viewport/grid");
-                if (grid == null) continue;
-                for (var i = 0; i < grid.childCount; i++)
+                var claim = FirstClaimable();
+                if (claim == null) break;
+                if (claim == previous)
                 {
-                    var claim = grid.GetChild(i).Find("claimButton");
-                    if (!Ui.Clickable(claim)) continue;
-                    var rewardWasVisible = Ui.Visible(P.RewardsClose);
-                    var changed = false;
-                    yield return Ui.ClickUntil(claim,
-                        () => !Ui.Clickable(claim) || (!rewardWasVisible && Ui.Visible(P.RewardsClose)),
-                        value => changed = value, "quest reward", 1.5f);
-                    yield return Ui.CloseRewards();
-                    if (changed) confirmed++;
-                    else
-                    {
-                        unconfirmed++;
-                        stalled = true;
-                        break;
-                    }
+                    // The same button is still lit after it was clicked and the reward closed: the game did not take it.
+                    unconfirmed++;
+                    stalled = true;
+                    break;
+                }
+
+                previous = claim;
+                var rewardWasVisible = Ui.Visible(P.RewardsClose);
+                var changed = false;
+                yield return Ui.ClickUntil(claim,
+                    () => !Ui.Clickable(claim) || (!rewardWasVisible && Ui.Visible(P.RewardsClose)),
+                    value => changed = value, "quest reward", 1.5f);
+                yield return Ui.CloseRewards();
+                if (changed) confirmed++;
+                else
+                {
+                    unconfirmed++;
+                    stalled = true;
+                    break;
                 }
             }
         }
@@ -1431,5 +1438,25 @@ public class QuestsTask : BotTask
         Logger.Info($"[Quests] Claim controls changed for {confirmed} reward(s); {unconfirmed} claim(s) unconfirmed. " +
                     "Reward receipt is not independently verified.");
         yield return Ui.Click(C + "/closeButton");
+    }
+
+    /// <summary>More claims than any one quest tab holds; only a stop for a list that never empties.</summary>
+    private const int MaxClaimsPerTab = 40;
+
+    /// <summary>The first claim button on the open quest tab that the game lets the player press, from the top.</summary>
+    private static Transform FirstClaimable()
+    {
+        foreach (var scroll in Ui.VisibleChildren(Q + "/submenus").ToList())
+        {
+            var grid = scroll.Find("Viewport/grid");
+            if (grid == null) continue;
+            for (var i = 0; i < grid.childCount; i++)
+            {
+                var claim = grid.GetChild(i).Find("claimButton");
+                if (Ui.Clickable(claim)) return claim;
+            }
+        }
+
+        return null;
     }
 }

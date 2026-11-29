@@ -380,6 +380,8 @@ namespace Firebot.Core
     }
     public static class BotManager
     {
+        internal static readonly List<Firebot.Core.Tasks.BotTask> Tasks = new();
+        internal static IReadOnlyList<Firebot.Core.Tasks.BotTask> AllTasks => Tasks;
         public static bool IsBusy => IsRunning && IsTaskExecuting;
         public static bool IsRunning;
         public static bool IsTaskExecuting;
