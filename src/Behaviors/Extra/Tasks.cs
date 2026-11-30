@@ -910,6 +910,7 @@ public class LiberationMissionsTask : BotTask
     private const string List = P.Popups + "/WFLiberationMissions";
     private const string Grid = List + "/bg/missionsScrollView/Viewport/missionGrid";
     private const string DailyMissions = P.Popups + "/WFDailyMissions";
+    private const string ResetTimer = DailyMissions + "/bg/timeLeftMain/timeLeftText";
     private MelonPreferences_Entry<string> _difficulty;
 
     public override int MinimumLevel => LevelRequirements.WarfrontCampaign;
@@ -945,11 +946,15 @@ public class LiberationMissionsTask : BotTask
         var runAll = string.Equals(_difficulty?.Value?.Trim(), "all", StringComparison.OrdinalIgnoreCase);
         var started = Time.unscaledTime;
         var lost = false;
+        // Liberation missions are daily: once every chosen difficulty is cleared, wait for the game's daily reset.
+        var allCleared = true;
+        var reset = DateTime.MinValue;
         foreach (var targetStars in targets)
         {
             if (Time.unscaledTime - started >= 110f)
             {
                 NextRunTime = DateTime.Now.AddMinutes(1);
+                allCleared = false;
                 break;
             }
 
@@ -957,6 +962,7 @@ public class LiberationMissionsTask : BotTask
             if (!LiberationDifficultyPolicy.TryGetStep(currentStars, targetStars, out var direction))
             {
                 Logger.Warning($"[Liberation] Could not identify the current star difficulty ({currentStars}); stopped safely.");
+                allCleared = false;
                 break;
             }
 
@@ -967,7 +973,11 @@ public class LiberationMissionsTask : BotTask
                 if (!Ui.Clickable(arrow))
                 {
                     // "All" simply runs out of unlocked difficulties; any other setting should have been reachable.
-                    if (!runAll) Logger.Warning($"[Liberation] Cannot switch to {targetStars}-star missions; stopped safely.");
+                    if (!runAll)
+                    {
+                        Logger.Warning($"[Liberation] Cannot switch to {targetStars}-star missions; stopped safely.");
+                        allCleared = false;
+                    }
                     switchFailed = true;
                     break;
                 }
@@ -978,6 +988,7 @@ public class LiberationMissionsTask : BotTask
                 if (currentStars != before + direction)
                 {
                     Logger.Warning($"[Liberation] Difficulty switch was not confirmed ({currentStars} stars, wanted {targetStars}).");
+                    allCleared = false;
                     switchFailed = true;
                     break;
                 }
@@ -990,10 +1001,19 @@ public class LiberationMissionsTask : BotTask
             if (!Ui.Visible(DailyMissions))
             {
                 Logger.Warning("[Liberation] Daily missions did not open.");
+                allCleared = false;
                 break;
             }
 
+            if (reset == DateTime.MinValue) reset = new Firebot.GameModel.Primitives.GameText(ResetTimer).Time;
+
             yield return Ui.Click(DailyMissions + "/bg/liberationMissions/openButton", 2f);
+            if (!Ui.Visible(Grid))
+            {
+                Logger.Warning("[Liberation] Liberation missions did not open.");
+                allCleared = false;
+            }
+
             while (Time.unscaledTime - started < 110f)
             {
                 if (!Ui.Visible(Grid)) break;
@@ -1021,9 +1041,25 @@ public class LiberationMissionsTask : BotTask
                 yield return new WaitForSeconds(1.5f);
             }
 
+            if (Time.unscaledTime - started >= 110f) allCleared = false;
+
             if (Ui.Visible(List)) yield return Ui.Click(List + "/bg/closeButton");
             if (Ui.Visible(DailyMissions)) yield return Ui.Click(DailyMissions + "/bg/closeButton");
-            if (lost) break;
+            if (lost)
+            {
+                allCleared = false;
+                break;
+            }
+        }
+
+        if (allCleared)
+        {
+            var now = DateTime.Now;
+            var readable = reset > now && reset < now.AddHours(25);
+            NextRunTime = readable ? reset.AddMinutes(2) : now.AddHours(12);
+            Logger.Info(readable
+                ? $"[Liberation] All missions done for today; next check after the daily reset at {NextRunTime:HH:mm}."
+                : "[Liberation] All missions done for today; could not read the reset timer, next check in 12 hours.");
         }
 
         // Leave the campaign on the difficulty the player had chosen.

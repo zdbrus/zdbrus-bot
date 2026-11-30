@@ -19,7 +19,7 @@ Its log distinguishes button clicks and later button state changes from independ
 Upgrade tasks skip preview scans when the relevant currency is at or below its reserve, verify level,
 cost, currency or inventory changes after purchases, and stop when progress cannot be confirmed.
 Reward logs report observed state changes without claiming a reward was granted unless the game
-exposes a reliable receipt. Liberation Missions can run Easy (1 star), Normal (2 stars), or both.
+exposes a reliable receipt. Liberation Missions run once a day after the reset and can run Easy (1 star), Normal (2 stars), both, the current difficulty, or every unlocked one.
 Battle Pass skips scrolling when its rewards marker is present but hidden.
 Mystery Box claims are retried when the offer or claim cannot be confirmed. Boxes are opened only
 when their amount is readable and the opening control shows no price; otherwise they are kept.

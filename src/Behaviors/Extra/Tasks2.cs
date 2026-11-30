@@ -549,7 +549,7 @@ public class BubbleRewardsTask : BotTask
 
             foreach (var button in container.GetComponentsInChildren<UnityEngine.UI.Button>(true))
                 if (button != null && button.enabled && button.interactable &&
-                    button.gameObject.activeInHierarchy && FreeButton.IsMatch(button.name) &&
+                    button.gameObject.activeInHierarchy && IsFreeClaimName(button.transform) &&
                     !HasPrice(button.transform))
                     set.Add(button.GetInstanceID());
         }
@@ -566,7 +566,7 @@ public class BubbleRewardsTask : BotTask
 
             foreach (var button in container.GetComponentsInChildren<UnityEngine.UI.Button>(true))
                 if (button != null && button.enabled && button.interactable &&
-                    button.gameObject.activeInHierarchy && FreeButton.IsMatch(button.name) &&
+                    button.gameObject.activeInHierarchy && IsFreeClaimName(button.transform) &&
                     !existing.Contains(button.GetInstanceID()) && !attempted.Contains(button.GetInstanceID()) &&
                     !HasPrice(button.transform))
                 {
@@ -576,6 +576,30 @@ public class BubbleRewardsTask : BotTask
         }
 
         return null;
+    }
+
+    // The paid track of Pirate's Prize claims with "purchasePremiumButton". Once the pass is owned its label is just
+    // "Claim" with no price, so it is pressed only then, and only inside Pirate's Prize.
+    private static bool IsFreeClaimName(Transform b)
+    {
+        if (FreeButton.IsMatch(b.name)) return true;
+        if (!string.Equals(b.name, "purchasePremiumButton", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var inPiratesPrize = false;
+        for (var t = b.parent; t != null; t = t.parent)
+            if (string.Equals(t.name, "piratesPrize", StringComparison.OrdinalIgnoreCase))
+            {
+                inPiratesPrize = true;
+                break;
+            }
+
+        if (!inPiratesPrize) return false;
+
+        var labels = b.GetComponentsInChildren<Il2CppTMPro.TMP_Text>()
+            .Select(tmp => (tmp.text ?? "").Trim())
+            .Where(text => text.Length > 0)
+            .ToList();
+        return labels.Count > 0 && labels.All(text => string.Equals(text, "Claim", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool HasPrice(Transform b)

@@ -1,5 +1,9 @@
 ﻿# Changelog
 
+## 0.7.85 (2026-11-30)
+- **Pirate's Prize claims the paid rewards too (issue #12).** With the pass owned, each paid reward has its own Claim button, which the bot skipped because only free-looking buttons were pressed. Bubble Rewards now also presses that button, but only inside Pirate's Prize and only when its label is just "Claim" with no price, so nothing is ever bought.
+- **Daily Liberation Missions run once a day (issue #12).** After every chosen difficulty is cleared, the bot reads the reset timer on the daily missions screen and waits for the reset instead of checking again every 4 hours. If the timer can't be read it checks again in 12 hours. A lost fight still retries after 4 hours.
+
 ## 0.7.84 (2026-11-29)
 - **Boss Retry logs every boss result.** Right after each press of Boss the bot waits for the fight and logs whether the boss was beaten, with the attempt number (for example "Attempt 3 at stage 250: boss beaten (now at stage 251)." or "Attempt 4 at stage 251: boss not beaten."), even with Stage Fallback off. The wait is at most 30 seconds and never more than half of Max Task Runtime; a fight still running after it is logged at the next try.
 
