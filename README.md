@@ -75,7 +75,7 @@ Talents follow a staged plan first (F1 > Talents > Guide plan; clear it to use o
 | **Daily** | Daily rewards, check-in, free shop items, free Mystery Box, mail rewards, daily and weekly quests, battle pass free rewards (skips empty-track scans), opens eligible chests and free Mystery Boxes (keeps the ones you choose) |
 | **Town** | Firestone research (your priority order), meteorite research, alchemist, Oracle rituals and blessings, engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, emblem chests), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
 | **Guild** | Expeditions, free pickaxes, guild crystal, Chaos Rift (collects the last boss reward from mail, buys supplies, does the holy upgrades and Forbidden Knowledge, then hits last; eclipse stones, tomes and the guardians you choose are settings), personal tree, hero awakening, forbidden knowledge |
-| **Map** | Map missions (claims, free speedups, skips when every squad is busy), Warfront loot, Liberation missions (Easy 1 star, Normal 2 stars, or both) |
+| **Map** | Map missions (claims, free speedups, skips when every squad is busy), Warfront loot, Liberation missions once a day after the reset (Easy 1 star, Normal 2 stars, both, current or every unlocked difficulty) |
 | **Battle** | Arena (chooses the lowest readable opponent power within your limit and verifies the preview), war machine levels and blueprints for any machines you pick or your active squad, switches to your arena squad for arena fights and back, clicks coal miners and double-beer dragons the moment they appear |
 | **Events** | Event rewards on every tab (mini event challenges, Decorated Heroes, New Player event), seasonal exchange shops (e.g. pumpkins for pickaxes and chests) |
 | **Character** | Spends talent points the moment you earn them (and saves them) |
@@ -239,7 +239,7 @@ Tasks that need an exact timer, such as prestige, map missions and research, als
 scheduled time. If a task's screen is already open, it carries on from there instead of walking back
 from town. F2 shows the next timer-driven check; a notification can make a task run sooner.
 
-For notification bubbles without a dedicated task, the bot looks for free claim/collect buttons on the screens the bubble activates. The log reports button clicks and follow-up button state changes separately; those are not proof that the game granted the reward. Upgrades, missions, rituals, training, vault and research actions also check for a visible change (currency, timer, button) after each click and stop instead of looping when none appears.
+For notification bubbles without a dedicated task, the bot looks for free claim/collect buttons on the screens the bubble activates (including Pirate's Prize paid rewards once the pass is owned, where the button says only "Claim"). The log reports button clicks and follow-up button state changes separately; those are not proof that the game granted the reward. Upgrades, missions, rituals, training, vault and research actions also check for a visible change (currency, timer, button) after each click and stop instead of looping when none appears.
 
 Upgrade tasks skip preview scans when the relevant currency is at or below its reserve, check for a level, cost, currency, or inventory change after each purchase, and stop when progress cannot be confirmed. Reward tasks likewise report observed counter or claim-control changes without overstating them as confirmed rewards when the game exposes no reliable receipt.
 
