@@ -30,7 +30,7 @@ internal static class UpdateBanner
         dotRect.anchoredPosition = new Vector2(UiTheme.UpdateInset, 0f);
 
         var releases = UiFactory.CreateButton("releases", bar.transform, "Releases", UiTheme.Button,
-            () => Application.OpenURL(UpdateCheck.ReleasesUrl), UiTheme.UpdateFontSize);
+            () => ExternalLaunch.OpenUrl(UpdateCheck.ReleasesUrl), UiTheme.UpdateFontSize);
         var buttonRect = releases.GetComponent<RectTransform>();
         buttonRect.anchorMin = new Vector2(1f, 0.5f);
         buttonRect.anchorMax = new Vector2(1f, 0.5f);

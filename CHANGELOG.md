@@ -1,5 +1,8 @@
 ﻿# Changelog
 
+## 0.7.87 (2026-12-02)
+- **Steam no longer stays on "Stopping" after you close the game.** Steam tags the game with its ID, and everything the game starts inherited that tag: the browser opened by F4 (planner) or the Releases button, anything that browser opened later, and the bot's update helpers. Steam counted all of them as Firestone, so it kept showing the game as running or "Stopping" after it had closed, and pressing Stop could also end the update helper. The bot now opens those links and starts its helpers without the tag. If Steam is stuck right now, close any browser that was opened from the game and restart Steam once.
+
 ## 0.7.86 (2026-12-01)
 - **Stage Fallback now responds to slow waves instead of time spent at a stage (issue #12).** It watches enemy health bars and steps back one stage only when a wave takes longer than the configured limit; cleared/reset bars start a fresh timer. Lost-boss fallback keeps its configured distance, and timed fallback pauses safely if health bars cannot be read.
 - **Steam no longer shows Firestone as running after the game was force-closed.** Unity's crash handler, a helper the game starts, could stay open after Close Stuck Game ended the game, and Steam kept the game "running" for hours. The updater helper now closes that leftover crash handler once the game is gone.

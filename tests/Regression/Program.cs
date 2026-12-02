@@ -93,6 +93,7 @@ internal static class Program
             Test("war-machine blueprint priorities preserve order and currency decisions", WarMachineBlueprints);
             Test("update notices distinguish available, current, and failed checks", UpdateNotices);
             Test("updater waits for exit and refuses an early restart", UpdateInstallerSafety);
+            Test("helpers start without the game's Steam identity", HelpersLeaveSteam);
             Test("exotic upgrades respect locked and affordable priorities", ExoticUpgradeDecisions);
             Test("invalid purchase readings do not confirm progress", PurchaseReadings);
             Test("priority settings preserve order and custom names", OrderedSettings);
@@ -947,6 +948,37 @@ internal static class Program
         Check(UpdateStatusPolicy.Describe(UpdateStatus.Disabled, null, "0.7.38").Contains("off") &&
               UpdateStatusPolicy.Describe(UpdateStatus.Failed, null, "0.7.38").Contains("failed"),
             "Disabled or failed checks gave a misleading status.");
+    }
+
+    private static void HelpersLeaveSteam()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var steam = new[]
+        {
+            "SteamAppId", "SteamGameId", "SteamOverlayGameId", "STEAM_COMPAT_MEDIA_PATH",
+            "ENABLE_VK_LAYER_VALVE_STEAM_OVERLAY_1", "FOSSILIZE_APPLICATION_INFO_FILTER_PATH",
+            "EnableConfiguratorSupport", "SDL_GAMECONTROLLER_IGNORE_DEVICES"
+        };
+        const string keep = "ZDBRUS_REGRESSION_KEEP";
+        var saved = steam.Append(keep).ToDictionary(name => name, Environment.GetEnvironmentVariable);
+        try
+        {
+            foreach (var name in saved.Keys) Environment.SetEnvironmentVariable(name, "1013320");
+            var psi = ExternalLaunch.Helper(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c set");
+            psi.RedirectStandardOutput = true;
+            using var process = System.Diagnostics.Process.Start(psi);
+            var output = process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(10000)) throw new InvalidOperationException("The helper did not exit.");
+            var seen = new HashSet<string>(output.Split('\n').Select(line => line.Split('=')[0].Trim()),
+                StringComparer.OrdinalIgnoreCase);
+            Check(seen.Contains(keep), "Ordinary variables did not reach the helper.");
+            var leaked = steam.Where(seen.Contains).ToList();
+            Check(leaked.Count == 0, "Steam variables reached the helper: " + string.Join(", ", leaked));
+        }
+        finally
+        {
+            foreach (var pair in saved) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+        }
     }
 
     private static void UpdateInstallerSafety()
