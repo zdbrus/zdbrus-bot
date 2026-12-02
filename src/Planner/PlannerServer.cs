@@ -76,7 +76,7 @@ public static class PlannerServer
         if (Input.GetKeyDown(Key))
         {
             _lastRequestTicks = DateTime.UtcNow.Ticks; // start reading right away
-            Application.OpenURL(Url);
+            Core.ExternalLaunch.OpenUrl(Url);
         }
         RosterExport.Tick();
         HeroPortraits.Tick();

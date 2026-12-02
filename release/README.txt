@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.85 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.87 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -159,6 +159,9 @@ installation if the game restarts too early. The old DLL is kept as a .bak. If A
 or the check fails, use the Releases button to download the update and install it while the game is closed.
 If Steam still shows Firestone as running after you close it, the updater helper closes Unity's
 leftover crash handler a few seconds after the game ends; this needs Auto Update or Close Stuck Game on.
+Before 0.7.87, a browser opened from the game (F4 planner or the Releases button), and anything opened
+from that browser, could keep Steam showing Firestone as running or "Stopping". Close that browser and
+restart Steam once; links and helpers from 0.7.87 on are not counted as part of the game.
 
 SAFETY
 The bot skips purchases unless the game shows an available button and enough of the exact currency.

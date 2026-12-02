@@ -2,6 +2,12 @@ using System.Collections;
 
 namespace UnityEngine
 {
+    public static class Application
+    {
+        public static readonly List<string> Opened = new();
+        public static void OpenURL(string url) => Opened.Add(url);
+    }
+
     public static class Object
     {
         public static object TestInstance;

@@ -170,14 +170,10 @@ try {
         try
         {
             var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(ProbeScript));
-            var psi = new ProcessStartInfo("powershell.exe",
-                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
+            var psi = ExternalLaunch.Helper("powershell.exe",
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded);
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
             _probe = Process.Start(psi) ?? throw new InvalidOperationException("The update check did not start.");
             _probeStarted = now;
             _nextPoll = now.AddSeconds(1);
@@ -242,15 +238,13 @@ try {
             var log = Path.Combine(userData, "ZdbrusBot_update.log");
 
             var game = Process.GetCurrentProcess();
-            var psi = new ProcessStartInfo("powershell.exe",
+            // Without the game's Steam identity, Steam shows the game as closed once it exits instead of waiting
+            // for this helper, and stopping the game from Steam does not kill the helper with it.
+            var psi = ExternalLaunch.Helper("powershell.exe",
                 $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" " +
                 $"-GamePid {game.Id} -GameName \"{game.ProcessName}\" -Dll \"{dll}\" -Current \"{Brand.Version}\" -LogFile \"{log}\" " +
-                $"-ForceAfter {Math.Max(0, forceAfterSeconds)} -Install {(install ? 1 : 0)}")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            Process.Start(psi);
+                $"-ForceAfter {Math.Max(0, forceAfterSeconds)} -Install {(install ? 1 : 0)}");
+            Process.Start(psi)?.Dispose();
             if (early)
             {
                 _earlyHelperStarted = true;
