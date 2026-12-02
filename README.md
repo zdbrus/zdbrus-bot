@@ -47,7 +47,7 @@ enable it once in F1 or press its hotkey to retry. An empty skill combo cannot s
 
 > Coming from Firebot? Delete `Mods\firebot.dll` so only one bot runs. Your old settings are moved over automatically.
 >
-> The download includes three fixed `Il2CppInterop` files the current game needs. Keep them installed; without them the game can close during startup. Auto Update uses separate PowerShell helpers to check GitHub while the game is open and install a newer DLL after it closes. F1 shows the check status and a Releases button. Wait for `UserData\ZdbrusBot_update.log` to report the result before reopening; if the game restarts too early, the update is skipped until the next close. The previous DLL is kept as `.bak`, and the three Il2CppInterop files are not changed. Turn Auto Update off in F1 > General. The same helper closes Firestone if it is still running 30 seconds after you quit (F1 > General > Close Stuck Game, 0 turns it off), so a game that hangs on exit cannot block the update.
+> The download includes three fixed `Il2CppInterop` files the current game needs. Keep them installed; without them the game can close during startup. Auto Update uses separate PowerShell helpers to check GitHub while the game is open and install a newer DLL after it closes. F1 shows the check status and a Releases button. Wait for `UserData\ZdbrusBot_update.log` to report the result before reopening; if the game restarts too early, the update is skipped until the next close. The previous DLL is kept as `.bak`, and the three Il2CppInterop files are not changed. Turn Auto Update off in F1 > General. The same helper closes Firestone if it is still running 30 seconds after you quit (F1 > General > Close Stuck Game, 0 turns it off), so a game that hangs on exit cannot block the update. After the game ends, the helper also closes Unity's crash handler if it was left behind, so Steam stops showing Firestone as running.
 
 ## Keys
 
@@ -75,11 +75,11 @@ Talents follow a staged plan first (F1 > Talents > Guide plan; clear it to use o
 | **Daily** | Daily rewards, check-in, free shop items, free Mystery Box, mail rewards, daily and weekly quests, battle pass free rewards (skips empty-track scans), opens eligible chests and free Mystery Boxes (keeps the ones you choose) |
 | **Town** | Firestone research (your priority order), meteorite research, alchemist, Oracle rituals and blessings, engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, emblem chests), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
 | **Guild** | Expeditions, free pickaxes, guild crystal, Chaos Rift (collects the last boss reward from mail, buys supplies, does the holy upgrades and Forbidden Knowledge, then hits last; eclipse stones, tomes and the guardians you choose are settings), personal tree, hero awakening, forbidden knowledge |
-| **Map** | Map missions (claims, free speedups, skips when every squad is busy), Warfront loot, Liberation missions (Easy 1 star, Normal 2 stars, or both) |
+| **Map** | Map missions (claims, free speedups, skips when every squad is busy), Warfront loot, Liberation missions once a day after reset (Easy 1 star, Normal 2 stars, both, current, or every unlocked difficulty) |
 | **Battle** | Arena (chooses the lowest readable opponent power within your limit and verifies the preview), war machine levels and blueprints for any machines you pick or your active squad, switches to your arena squad for arena fights and back, clicks coal miners and double-beer dragons the moment they appear |
 | **Events** | Event rewards on every tab (mini event challenges, Decorated Heroes, New Player event), seasonal exchange shops (e.g. pumpkins for pickaxes and chests) |
 | **Character** | Spends talent points the moment you earn them (and saves them) |
-| **Progress** | Retries the stage boss after a lost fight; optional Stage Fallback steps back a few stages after a lost boss or too long at one stage; repeated attempts at one stage can trigger a free prestige |
+| **Progress** | Retries the stage boss after a lost fight; optional Stage Fallback steps back the configured distance after a lost boss or one stage when a wave takes too long to clear; repeated attempts at one stage can trigger a free prestige |
 | **Prestige** | Free Temple prestige when growth efficiency drops, after repeated boss attempts at one stage, or when the fallback stall timer expires; status and controls have their own F1 tab |
 
 Mystery Box claims are retried if the offer or claim cannot be confirmed. Opening boxes requires a
@@ -103,7 +103,9 @@ If **One Fight Per Day** is enabled, after 20:00 local time the bot may try the 
 even above your limit when all three opponents are readable and refresh is unavailable. An attempted
 exception is recorded even if the outcome cannot be confirmed. A configured Arena squad must be verified;
 if it is confirmed empty, the bot warns once and fights with your current squad instead. If the squad
-cannot be read, it skips the fight rather than guessing. The bot allows time to switch back and logs if
+cannot be read, it skips the fight rather than guessing. Setting a squad active can make the game swap
+which slot each team sits in, so the bot follows each team by its machines rather than by slot number;
+an Arena squad with the same machines as the active squad needs no switch. The bot allows time to switch back and logs if
 restoration fails. Stopping the bot, changing accounts or closing the game mid-task can interrupt the
 switch back, so check the active squad afterward. If the
 log says there is not enough time to switch, raise **F1 > General > Max Task Runtime**.
@@ -174,13 +176,14 @@ half of **Max Task Runtime**), the result is logged at the next try.
 
 ### Stage Fallback
 
-Under **F1 > Boss Retry**, turn on **Stage Fallback** (off by default) to step back **Stages To Fall Back**
-stages (3 by default, 1 to 20) after a lost boss, or after **Max Minutes At One Stage** (30 by default, 0 =
-only after a lost boss). The next try comes after **Minutes Between Tries**. Every step must lower the
-live stage read from the game, or the fallback stops and the bot presses Boss as before. The arrow is the
-battle screen's own one next to the stage number. If the battle
-screen's previous-stage control is not recognised, the log says so once; press F9 on the battle screen
-and attach the screen map to a GitHub issue.
+Under **F1 > Boss Retry**, turn on **Stage Fallback** (off by default). After a lost boss, the bot steps back
+**Stages To Fall Back** stages (3 by default, 1 to 20). If a wave is not cleared within **Max Minutes Per Wave**
+(1 minute by default; 0 disables timed fallback), it steps back exactly one stage. Clearing or resetting the
+enemy health bars starts a fresh timer, so successful waves do not accumulate time against a stage. If the
+enemy health bars cannot be read, timed fallback pauses safely; lost-boss fallback still works. The next try
+comes after **Minutes Between Tries**. Every step must lower the live stage read from the game, or fallback
+stops and the bot presses Boss as before. If the battle screen's previous-stage control is not recognised,
+the log says so once; press F9 on the battle screen and attach the screen map to a GitHub issue.
 
 Priority chips show their order as numbers. Tap an item to remove it and tap it again to add it at the
 end. Firestone Research, Personal Tree, Meteorite Research, Forbidden Knowledge, Talents, Oracle
@@ -239,7 +242,7 @@ Tasks that need an exact timer, such as prestige, map missions and research, als
 scheduled time. If a task's screen is already open, it carries on from there instead of walking back
 from town. F2 shows the next timer-driven check; a notification can make a task run sooner.
 
-For notification bubbles without a dedicated task, the bot looks for free claim/collect buttons on the screens the bubble activates. The log reports button clicks and follow-up button state changes separately; those are not proof that the game granted the reward. Upgrades, missions, rituals, training, vault and research actions also check for a visible change (currency, timer, button) after each click and stop instead of looping when none appears.
+For notification bubbles without a dedicated task, the bot looks for free claim/collect buttons on the screens the bubble activates. It also claims Pirate's Prize paid rewards when the pass is owned and the button says only "Claim"; it never buys the pass. The log reports button clicks and follow-up button state changes separately; those are not proof that the game granted the reward. Upgrades, missions, rituals, training, vault and research actions also check for a visible change (currency, timer, button) after each click and stop instead of looping when none appears.
 
 Upgrade tasks skip preview scans when the relevant currency is at or below its reserve, check for a level, cost, currency, or inventory change after each purchase, and stop when progress cannot be confirmed. Reward tasks likewise report observed counter or claim-control changes without overstating them as confirmed rewards when the game exposes no reliable receipt.
 

@@ -454,13 +454,45 @@ public static class SquadApplier
     /// <summary>True when squad N has at least one machine saved.</summary>
     public static bool HasMachines(int slot) => TryHasMachines(slot, out var hasMachines) && hasMachines;
 
+    /// <summary>Order-free key of the machines in squad N, or null when it is empty or unreadable.</summary>
+    public static string Team(int slot)
+    {
+        try
+        {
+            var machines = Formation(slot)?.warMachinesData?.formationList;
+            if (machines == null) return null;
+            var codes = new List<string>();
+            for (var i = 0; i < machines.Count; i++) if (machines[i] != null) codes.Add(machines[i].code);
+            return SquadTeamPolicy.Signature(codes);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>The slot that holds this team now (it can move when another squad is set active), or 0.</summary>
+    public static int SlotOfTeam(string team)
+    {
+        var teams = new List<string>();
+        for (var s = 1; s <= 3; s++) teams.Add(Team(s));
+        return SquadTeamPolicy.Locate(teams, team, ActiveSlot());
+    }
+
+    /// <summary>True when the active squad holds this team, whichever slot it sits in.</summary>
+    public static bool TeamActive(string team)
+    {
+        var active = ActiveSlot();
+        return team != null && active >= 1 && Team(active) == team;
+    }
+
     /// <summary>
     ///     Makes squad N the active squad (Engineer, Squads, "Set active"), the same as a player does. Does nothing
-    ///     when it already is, or when that squad is empty.
+    ///     when it already is, or when that squad is empty. With <paramref name="team" />, the switch also counts as
+    ///     done when that team became active in another slot, because setting a squad active can swap slots.
     /// </summary>
-    public static IEnumerator SetActive(int slot, string why, bool strict = false)
+    public static IEnumerator SetActive(int slot, string why, bool strict = false, string team = null)
     {
-        bool Done() => strict ? Settled(slot) : SwitchedTo(slot);
+        if (team != null && SlotOfTeam(team) is var found and > 0) slot = found;
+        bool Done() => (strict ? Settled(slot) : SwitchedTo(slot)) ||
+                       (TeamActive(team) && (!strict || Settled(ActiveSlot())));
         if (slot < 1 || slot > 3 || Done()) yield break;
         if (!HasMachines(slot)) { Logger.Warning($"[Squads] Squad {slot} is empty or unavailable, so it was not set active ({why})."); yield break; }
 

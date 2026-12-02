@@ -127,6 +127,15 @@ public class ArenaTask : BotTask
         }
 
         var swap = want != 0 && before != want;
+        // Teams are remembered by their machines: setting a squad active can swap which slot each team sits in.
+        var mainTeam = swap ? Planner.SquadApplier.Team(before) : null;
+        var arenaTeam = swap ? Planner.SquadApplier.Team(want) : null;
+        if (swap && arenaTeam != null && arenaTeam == mainTeam)
+        {
+            Logger.Debug($"[Arena] Squad {want} has the same machines as the active squad {before}; no switch needed.");
+            want = before;
+            swap = false;
+        }
         if (swap)
         {
             yield return OpenArena();
@@ -154,11 +163,17 @@ public class ArenaTask : BotTask
                 Retry("Max Task Runtime is too short to switch squads and safely attempt a fight.");
                 yield break;
             }
-            yield return Planner.SquadApplier.SetActive(want, "arena");
+            yield return Planner.SquadApplier.SetActive(want, "arena", team: arenaTeam);
+            if (Planner.SquadApplier.TeamActive(arenaTeam) && !Planner.SquadApplier.SwitchedTo(want))
+            {
+                var now = Planner.SquadApplier.ActiveSlot();
+                Logger.Info($"[Arena] The game moved the arena team into squad {now} when it was set active.");
+                want = now;
+            }
             if (!Planner.SquadApplier.SwitchedTo(want))
             {
-                yield return RestoreSquad(before);
-                if (_fightIfSwitchFails?.Value != true || Planner.SquadApplier.ActiveSlot() != before)
+                yield return RestoreSquad(before, mainTeam);
+                if (_fightIfSwitchFails?.Value != true || !MainTeamActive(before, mainTeam))
                 {
                     Retry($"Arena squad {want} did not become active; no fight was attempted.");
                     yield break;
@@ -171,7 +186,7 @@ public class ArenaTask : BotTask
                     _warnedSwitchFailed = want;
                 }
 
-                want = before;
+                want = Planner.SquadApplier.ActiveSlot();
                 swap = false;
             }
         }
@@ -190,8 +205,11 @@ public class ArenaTask : BotTask
             if (!swap || !_fought) break;
         }
 
-        if (swap) yield return RestoreSquad(before);
+        if (swap) yield return RestoreSquad(before, mainTeam);
     }
+
+    private static bool MainTeamActive(int before, string mainTeam)
+        => mainTeam != null ? Planner.SquadApplier.TeamActive(mainTeam) : Planner.SquadApplier.ActiveSlot() == before;
 
     private static IEnumerator OpenArena()
     {
@@ -199,13 +217,14 @@ public class ArenaTask : BotTask
         yield return Ui.Click(P.Popups + "/WFMenuSelection/bg/arena", 2.5f);
     }
 
-    private IEnumerator RestoreSquad(int before)
+    private IEnumerator RestoreSquad(int before, string mainTeam)
     {
         yield return Watchdog.ForceClearAll("after arena");
-        if (!Planner.SquadApplier.Settled(before))
-            yield return Planner.SquadApplier.SetActive(before, "back from arena", strict: true);
-        if (!Planner.SquadApplier.Settled(before))
-            Logger.Warning($"[Arena] Could not verify that squad {before} was restored.");
+        bool Restored() => MainTeamActive(before, mainTeam) && Planner.SquadApplier.Settled(Planner.SquadApplier.ActiveSlot());
+        if (!Restored())
+            yield return Planner.SquadApplier.SetActive(before, "back from arena", strict: true, team: mainTeam);
+        if (!Restored())
+            Logger.Warning($"[Arena] Could not verify that your normal squad was restored.");
     }
 
     private IEnumerator Fight(int expectedSquad, double reserve)

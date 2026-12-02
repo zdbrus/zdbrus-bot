@@ -42,6 +42,13 @@ param([int]$GamePid, [string]$GameName, [string]$Dll, [string]$Current, [string]
 $ErrorActionPreference = 'Stop'
 function Log($m) { Add-Content -Path $LogFile -Value ((Get-Date -Format 's') + ' ' + $m) }
 try {
+    # Unity's crash handler is a child of the game; when the game is force-closed it can linger, and Steam keeps
+    # showing Firestone as running until every process the game started has ended.
+    $handlers = @()
+    try {
+        $handlers = @(Get-CimInstance Win32_Process -Filter ('ParentProcessId=' + $GamePid) -ErrorAction Stop |
+            Where-Object { $_.Name -like 'UnityCrashHandler*' } | ForEach-Object { [int]$_.ProcessId })
+    } catch { }
     if ($ForceAfter -gt 0) {
         try { Wait-Process -Id $GamePid -Timeout $ForceAfter -ErrorAction SilentlyContinue } catch { }
         if (Get-Process -Id $GamePid -ErrorAction SilentlyContinue) {
@@ -51,6 +58,16 @@ try {
     }
     try { Wait-Process -Id $GamePid -ErrorAction Stop } catch {
         if (Get-Process -Id $GamePid -ErrorAction SilentlyContinue) { throw }
+    }
+    if ($handlers.Count -gt 0) {
+        Start-Sleep -Seconds 5
+        foreach ($h in $handlers) {
+            $p = Get-Process -Id $h -ErrorAction SilentlyContinue
+            if ($p -and $p.ProcessName -like 'UnityCrashHandler*') {
+                Log 'Closed the leftover crash handler so Steam no longer shows Firestone as running.'
+                Stop-Process -Id $h -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
     if ($Install -eq 0) { return }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

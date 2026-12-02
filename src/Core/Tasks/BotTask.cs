@@ -290,6 +290,9 @@ public abstract class BotTask
     /// <summary>Releases native actions that can outlive a stopped coroutine.</summary>
     internal virtual void OnStopped() { }
 
+    /// <summary>Called from the game's main-thread update for tasks with lightweight live-state monitors.</summary>
+    internal virtual void OnFrameUpdate() { }
+
     /// <summary>
     ///     Called by the manager after a run. A task that returns without scheduling itself leaves
     ///     <see cref="NextRunTime" /> at <see cref="DateTime.MinValue" /> — the earliest value there is — so from

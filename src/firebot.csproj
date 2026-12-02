@@ -72,6 +72,11 @@
         </Reference>
     </ItemGroup>
 
+    <!-- Local-only extras, kept outside the repository: dotnet build -p:ZdbrusPrivate=true -->
+    <ItemGroup Condition="'$(ZdbrusPrivate)' == 'true'">
+        <Compile Include="$(USERPROFILE)\.zdbrus-private\*.cs" />
+    </ItemGroup>
+
     <ItemGroup>
         <EmbeddedResource Include="Planner\planner.html" LogicalName="planner.html" />
     </ItemGroup>

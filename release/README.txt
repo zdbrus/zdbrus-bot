@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.83 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.85 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -19,7 +19,8 @@ Its log distinguishes button clicks and later button state changes from independ
 Upgrade tasks skip preview scans when the relevant currency is at or below its reserve, verify level,
 cost, currency or inventory changes after purchases, and stop when progress cannot be confirmed.
 Reward logs report observed state changes without claiming a reward was granted unless the game
-exposes a reliable receipt. Liberation Missions can run Easy (1 star), Normal (2 stars), or both.
+exposes a reliable receipt. Liberation Missions run once a day after the reset and can run Easy (1 star), Normal (2 stars), both, the current difficulty, or every unlocked one. If the reset timer cannot be read, the bot checks again in 12 hours.
+Pirate's Prize paid rewards are claimed only when the pass is owned and the control says "Claim"; the bot never buys the pass.
 Battle Pass skips scrolling when its rewards marker is present but hidden.
 Mystery Box claims are retried when the offer or claim cannot be confirmed. Boxes are opened only
 when their amount is readable and the opening control shows no price; otherwise they are kept.
@@ -61,10 +62,11 @@ bot opens or closes nothing for that long, on any screen; a screen you opened st
 AutoUpgrade and the idle cleanup wait too. Temple Prestige checks no longer close screens; Boss Retry never waits.
 Boss Retry logs every boss result right after the press: "Attempt N at stage S: boss beaten" or "boss not
 beaten", with Stage Fallback on or off. A fight still running after the wait is logged at the next try.
-Stage Fallback (F1 > Boss Retry, off by default): after a lost boss, or after Max Minutes At One Stage
-(default 30; 0 = only after a lost boss), step back Stages To Fall Back (default 3) and try again after
-Minutes Between Tries. Each step must lower the live stage or the fallback stops. If the previous-stage
-control is not recognised the log says so once; send an F9 battle screen map in a GitHub issue.
+Stage Fallback (F1 > Boss Retry, off by default): after a lost boss, step back Stages To Fall Back
+(default 3); if a wave is not cleared within Max Minutes Per Wave (default 1 minute), step back exactly
+one stage. The timer restarts when enemy health bars clear or reset, so successful waves do not make the
+bot retreat. If the health bars cannot be read, timed fallback pauses safely; lost-boss fallback still works.
+The next try comes after Minutes Between Tries. Each step must lower the live stage or fallback stops.
 Numbered priority chips keep your chosen order: tap to remove an item, then tap it to add it last.
 Clear empties a list; Recommended puts back the guide order (Aurora's Steam Complete Guide).
 F2 > RUN runs any enabled task right away, and starts the bot if it was stopped.
@@ -122,7 +124,9 @@ local time it may attempt the weakest opponent once above the limit when all thr
 readable and refresh is unavailable; an unconfirmed attempt still counts for that day.
 The configured Arena squad must be verified. If it is confirmed empty, the bot warns once and fights
 with your current squad instead. If the squad cannot be read, the bot skips the fight rather than
-guessing. The bot allows time to restore the previous squad and logs a failure, but stopping the bot,
+guessing. Setting a squad active can make the game swap which slot each team sits in, so the bot
+follows each team by its machines rather than by slot number. If the Arena squad has the same machines
+as your active squad, no switch is made. The bot allows time to restore the previous squad and logs a failure, but stopping the bot,
 changing accounts or closing the game mid-task can interrupt restoration. Check the active squad
 afterward. If the runtime is too short to switch, raise F1 > General > Max Task Runtime.
 
@@ -153,6 +157,8 @@ With F1 > General > Auto Update enabled, the F1 notice checks for newer releases
 wait for UserData\ZdbrusBot_update.log to report the result, then reopen. The separate updater skips
 installation if the game restarts too early. The old DLL is kept as a .bak. If Auto Update is off
 or the check fails, use the Releases button to download the update and install it while the game is closed.
+If Steam still shows Firestone as running after you close it, the updater helper closes Unity's
+leftover crash handler a few seconds after the game ends; this needs Auto Update or Close Stuck Game on.
 
 SAFETY
 The bot skips purchases unless the game shows an available button and enough of the exact currency.
