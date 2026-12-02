@@ -499,7 +499,7 @@ internal static class ConfigRegistry
             "Range: 5 to 120. Default: 20.",
 
         ["boss_retry/stage_fallback"] =
-            "After a lost boss, or too long at one stage, step back a few stages to farm.\n" +
+            "After a lost boss or an uncleared wave, step back to farm.\n" +
             "The next try comes after Minutes Between Tries. Default: off.",
 
         ["boss_retry/fallback_stages"] =
@@ -507,8 +507,8 @@ internal static class ConfigRegistry
             "Allowed range: 1 to 20. Default: 3.",
 
         ["boss_retry/fallback_minutes"] =
-            "Fall back after this many minutes at one stage, even without a lost boss.\n" +
-            "0 = only after a lost boss. Allowed range: 0 to 240.",
+            "Fall back one stage if enemy health bars show that a wave did not clear in time.\n" +
+            "0 = only after a lost boss. Allowed range: 0 to 240 minutes.",
 
         ["temple_prestige/check_minutes"] =
             "How often the bot reads the stage to decide on a prestige.\n" +

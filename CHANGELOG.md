@@ -1,5 +1,15 @@
 ﻿# Changelog
 
+## 0.7.86 (2026-12-01)
+- **Stage Fallback now responds to slow waves instead of time spent at a stage (issue #12).** It watches enemy health bars and steps back one stage only when a wave takes longer than the configured limit; cleared/reset bars start a fresh timer. Lost-boss fallback keeps its configured distance, and timed fallback pauses safely if health bars cannot be read.
+- **Steam no longer shows Firestone as running after the game was force-closed.** Unity's crash handler, a helper the game starts, could stay open after Close Stuck Game ended the game, and Steam kept the game "running" for hours. The updater helper now closes that leftover crash handler once the game is gone.
+- **Arena squad switching follows teams, not slot numbers.** Setting a squad active can make the game swap two teams between slots, so the bot reported "could not set squad 2 active" after a switch that worked, and switched back to the wrong team. It now recognises each team by its machines, fights with the arena team wherever it ended up, and restores your normal team afterwards. A squad with the same machines as the active one is not switched to at all.
+
+## 0.7.85 (2026-12-01)
+- **Pirate's Prize claims the paid rewards too (issue #12).** Bubble Rewards now clicks paid-track controls only inside Pirate's Prize when their label is exactly "Claim" and no price is visible; it never buys access to the pass.
+- **Daily Liberation Missions wait for the daily reset (issue #12).** After clearing every selected difficulty, the bot schedules its next check two minutes after the reset. If the timer cannot be read, it checks again in 12 hours; interrupted runs keep their short retry.
+- **Nested task steps no longer stop the whole bot.** The task timeout and stall watchdog now see steps inside nested coroutines, so a short task limit cannot mistake active child work for a frozen bot.
+
 ## 0.7.84 (2026-11-29)
 - **Boss Retry logs every boss result.** Right after each press of Boss the bot waits for the fight and logs whether the boss was beaten, with the attempt number (for example "Attempt 3 at stage 250: boss beaten (now at stage 251)." or "Attempt 4 at stage 251: boss not beaten."), even with Stage Fallback off. The wait is at most 30 seconds and never more than half of Max Task Runtime; a fight still running after it is logged at the next try.
 

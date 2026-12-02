@@ -48,7 +48,8 @@ internal static class Program
             Test("zero prestige boost waits for hourly sampling without blocking boss checks", PrestigeZeroGainSampling);
             Test("blocked prestige previews preserve the hourly sample and retry safely", PrestigeBlockedPreview);
             Test("free pickaxe claims distinguish unreadable data from success", LogIssueTests.FreePickaxeClaims);
-            Test("Stage Fallback decides on a lost boss or time at one stage (#6)", IssueEightTests.StageFallbackDecisions);
+            Test("Stage Fallback separates lost bosses from wave timeouts (#6)", IssueEightTests.StageFallbackDecisions);
+            Test("Stage Fallback resets its timeout when an enemy wave clears (#12)", IssueEightTests.WaveTimeouts);
             Test("every boss press logs beaten or not, with Stage Fallback on or off", IssueEightTests.BossResults);
             Test("free pickaxes wait for the threshold instead of every pickaxe (#8)", IssueEightTests.PickaxesWaitForThreshold);
             Test("Chaos Rift is not reopened when there is nothing to do (#8)", IssueEightTests.ChaosRiftIdleVisits);
@@ -75,6 +76,8 @@ internal static class Program
             Test("priority tiers hold or retry before advancing", PriorityDecisions);
             Test("battle pass skips scrolling when its reward marker is hidden", BattlePassNoRewardScan);
             Test("liberation difficulty targets and arrow steps are verified", LiberationDifficultySelection);
+            Test("liberation missions run daily and retry interrupted work promptly", LiberationScheduling);
+            Test("Pirate's Prize paid claims require a free Claim control", PiratePrizeClaimSafety);
             Test("scarab permits Pharaoh tokens only with opt-in and verifies exact spending", ScarabSpinSafety);
             Test("talents select live priorities without scanning previews", AutoPlayTests.TalentTargeting);
             Test("talents reject unreadable and changed selections", AutoPlayTests.TalentSafety);
@@ -841,6 +844,34 @@ internal static class Program
               all.Length == 6 && all[0] == 1, "All did not list every difficulty from one star.");
     }
 
+    private static void LiberationScheduling()
+    {
+        var now = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var reset = now.AddHours(3);
+        Check(LiberationSchedulePolicy.GetNextRun(now, LiberationScheduleOutcome.DailyCompleted, reset) ==
+              reset.AddMinutes(2), "Completed Liberation missions were not scheduled after the daily reset.");
+        Check(LiberationSchedulePolicy.GetNextRun(now, LiberationScheduleOutcome.DailyCompleted) == now.AddHours(12),
+            "Unreadable Liberation reset timers did not use the safe fallback interval.");
+        Check(LiberationSchedulePolicy.GetNextRun(now, LiberationScheduleOutcome.RetrySoon) == now.AddMinutes(1),
+            "A time-limited Liberation run did not schedule a prompt retry.");
+        Check(LiberationSchedulePolicy.GetNextRun(now, LiberationScheduleOutcome.BattleUnresolved) == now.AddMinutes(2),
+            "An unresolved Liberation battle did not schedule a prompt retry.");
+    }
+
+    private static void PiratePrizeClaimSafety()
+    {
+        Check(PiratePrizeClaimPolicy.IsSafePaidClaim("purchasePremiumButton", true, new[] { "Claim" }, false),
+            "An unlocked Pirate's Prize Claim button was not allowed.");
+        Check(!PiratePrizeClaimPolicy.IsSafePaidClaim("purchasePremiumButton", false, new[] { "Claim" }, false),
+            "A premium claim outside Pirate's Prize was allowed.");
+        Check(!PiratePrizeClaimPolicy.IsSafePaidClaim("purchasePremiumButton", true, new[] { "Buy" }, false),
+            "A premium purchase button was mistaken for a claim.");
+        Check(!PiratePrizeClaimPolicy.IsSafePaidClaim("purchasePremiumButton", true, new[] { "Claim" }, true),
+            "A premium claim with a visible price was allowed.");
+        Check(!PiratePrizeClaimPolicy.IsSafePaidClaim("anotherButton", true, new[] { "Claim" }, false),
+            "An unrelated button was mistaken for a premium claim.");
+    }
+
     private static void PriorityDecisions()
     {
         var order = new[] { "Prestigious", "Raining gold", "Damage" };
@@ -938,9 +969,21 @@ function Wait-Process {
 function Stop-Process {
     param([int]$Id, [switch]$Force, [string]$ErrorAction)
     [IO.File]::WriteAllText((Join-Path $Work 'stopped.txt'), 'stopped')
+    Add-Content -Path (Join-Path $Work 'stopped-ids.txt') -Value $Id
 }
+function Get-CimInstance {
+    param($ClassName, [string]$Filter, [string]$ErrorAction)
+    if ($Mode -eq 'handler' -and $Filter -eq 'ParentProcessId=91234') {
+        [pscustomobject]@{ ProcessId = 91235; Name = 'UnityCrashHandler64.exe' }
+        [pscustomobject]@{ ProcessId = 91236; Name = 'conhost.exe' }
+    }
+}
+function Start-Sleep { param([int]$Seconds) }
 function Get-Process {
     param([int]$Id, [string]$Name, [string]$ErrorAction)
+    if ($Mode -eq 'handler' -and $Id -eq 91235 -and -not (Test-Path (Join-Path $Work 'stopped.txt'))) {
+        return [pscustomobject]@{ Id = 91235; ProcessName = 'UnityCrashHandler64' }
+    }
     if (($Mode -eq 'force' -and $Id -eq 91234 -and -not (Test-Path (Join-Path $Work 'stopped.txt')))) {
         return [pscustomobject]@{ Id = 91234 }
     }
@@ -968,11 +1011,16 @@ $log = Join-Path $Work 'update.log'
 [IO.File]::WriteAllText($dll, 'original')
 if ($Mode -eq 'force') {
     & $Script -GamePid 91234 -GameName 'FakeFirestone' -Dll $dll -Current '0.7.38' -LogFile $log -ForceAfter 5 -Install 0
+} elseif ($Mode -eq 'handler') {
+    & $Script -GamePid 91234 -GameName 'FakeFirestone' -Dll $dll -Current '0.7.38' -LogFile $log -ForceAfter 0 -Install 0
 } else {
     & $Script -GamePid 91234 -GameName 'FakeFirestone' -Dll $dll -Current '0.7.38' -LogFile $log
 }
 $result = [IO.File]::ReadAllText($log)
-if ($Mode -eq 'force') {
+if ($Mode -eq 'handler') {
+    $ids = @(Get-Content (Join-Path $Work 'stopped-ids.txt'))
+    if ($ids.Count -ne 1 -or $ids[0] -ne '91235' -or $result -notmatch 'crash handler' -or (Test-Path $network)) { exit 6 }
+} elseif ($Mode -eq 'force') {
     if (-not (Test-Path (Join-Path $Work 'stopped.txt')) -or (Test-Path $network) -or $result -notmatch 'closing it' -or
         [IO.File]::ReadAllText($dll) -ne 'original') { exit 5 }
 } elseif ($Mode -eq 'blocked') {
@@ -984,7 +1032,7 @@ if ($Mode -eq 'force') {
         [IO.File]::ReadAllText($dll + '.bak') -ne 'original') { exit 4 }
 }
 ");
-        foreach (var mode in new[] { "blocked", "restarted", "success", "force" })
+        foreach (var mode in new[] { "blocked", "restarted", "success", "force", "handler" })
         {
             var work = Path.Combine(root, mode);
             Directory.CreateDirectory(work);

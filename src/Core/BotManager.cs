@@ -50,6 +50,13 @@ public static class BotManager
     /// <summary>True while a task is in the middle of running (the planner waits for this before it clicks).</summary>
     public static bool IsBusy => IsRunning && IsTaskExecuting;
 
+    /// <summary>Ticks task monitors that need to observe live game state between scheduled runs.</summary>
+    public static void UpdateTasks()
+    {
+        foreach (var task in Tasks)
+            task.OnFrameUpdate();
+    }
+
     internal static bool SetTaskEnabled(BotTask task, bool enabled)
     {
         if (task == null || !Tasks.Contains(task) || !task.SetEnabledFromStatus(enabled)) return false;
@@ -537,37 +544,43 @@ public static class BotManager
         var timeoutSeconds = MaxTaskRuntime;
         var timeoutEnabled = timeoutSeconds > 0f;
         var stopwatch = Stopwatch.StartNew();
+        var guardedRoutine = CoroutineGuard.Run(routine, context);
 
-        while (true)
+        try
         {
-            object current = null;
-            bool movedNext;
-
-            if (timeoutEnabled && stopwatch.Elapsed.TotalSeconds > timeoutSeconds)
+            while (true)
             {
-                Logger.Info($"[FAILED] {context} timed out after {timeoutSeconds:0.###}s.");
-                yield break;
+                object current = null;
+                bool movedNext;
+
+                if (timeoutEnabled && stopwatch.Elapsed.TotalSeconds > timeoutSeconds)
+                {
+                    Logger.Info($"[FAILED] {context} timed out after {timeoutSeconds:0.###}s.");
+                    yield break;
+                }
+
+                try
+                {
+                    movedNext = guardedRoutine.MoveNext();
+                    if (movedNext) current = guardedRoutine.Current;
+                }
+                catch (Exception e)
+                {
+                    Logger.Info($"[FAILED] {context} threw: {e.GetType().Name} - {e.Message}");
+                    yield break;
+                }
+
+                if (!movedNext) yield break;
+
+                // CoroutineGuard exposes each leaf yield, including steps from nested task routines.
+                _lastStepAt = DateTime.Now;
+
+                yield return current;
             }
-
-            try
-            {
-                movedNext = routine.MoveNext();
-                if (movedNext) current = routine.Current;
-            }
-            catch (Exception e)
-            {
-                Logger.Info($"[FAILED] {context} threw: {e.GetType().Name} - {e.Message}");
-                yield break;
-            }
-
-            if (!movedNext) yield break;
-
-            // The routine produced a step, so the execution as a whole is alive: WatchForStall reads this.
-            // It is the only signal that survives a step which never returns — the timeout above is checked
-            // between steps, so that step is exactly the one it cannot see.
-            _lastStepAt = DateTime.Now;
-
-            yield return current;
+        }
+        finally
+        {
+            (guardedRoutine as IDisposable)?.Dispose();
         }
     }
 

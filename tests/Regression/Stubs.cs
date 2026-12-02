@@ -158,6 +158,14 @@ namespace UnityEngine
 
 namespace UnityEngine.UI
 {
+    public class Image : UnityEngine.Component
+    {
+        public enum Type { Simple, Sliced, Tiled, Filled }
+        public bool enabled = true;
+        public Type type = Type.Filled;
+        public float fillAmount = 1f;
+    }
+
     public class Button : UnityEngine.Component
     {
         public bool enabled = true;
@@ -392,6 +400,7 @@ namespace Firebot.Core
         public static void Initialize() { }
         public static void Start() => IsRunning = true;
         public static void Stop() => IsRunning = false;
+        public static void UpdateTasks() { }
         public static void WatchForStall() { }
         public static bool ShouldPauseAutoUpgrade() =>
             Firebot.BotActions.AutoUpgrade.ShouldWaitForTask(PauseAutoUpgrade, TaskApproaching) || IsTaskExecuting;
@@ -437,6 +446,7 @@ namespace Firebot.Planner
         public static readonly HashSet<int> Populated = new() { 1, 2, 3 };
         public static readonly HashSet<int> Unreadable = new();
         public static readonly List<int> Requests = new();
+        public static readonly Dictionary<int, string> Teams = new() { [1] = "main", [2] = "arena", [3] = "third" };
         public static Action<int> OnSet;
         public static int ActiveSlot() => Active;
         public static bool SwitchedTo(int slot) => Active == slot;
@@ -447,8 +457,14 @@ namespace Firebot.Planner
             hasMachines = Populated.Contains(slot);
             return !Unreadable.Contains(slot);
         }
-        public static IEnumerator SetActive(int slot, string why, bool strict = false)
+        public static string Team(int slot) =>
+            Populated.Contains(slot) && !Unreadable.Contains(slot) && Teams.TryGetValue(slot, out var t) ? t : null;
+        public static int SlotOfTeam(string team) =>
+            Firebot.Core.SquadTeamPolicy.Locate(new[] { Team(1), Team(2), Team(3) }, team, Active);
+        public static bool TeamActive(string team) => team != null && Team(Active) == team;
+        public static IEnumerator SetActive(int slot, string why, bool strict = false, string team = null)
         {
+            if (team != null && SlotOfTeam(team) is var found and > 0) slot = found;
             Requests.Add(slot);
             if (OnSet != null) OnSet(slot);
             else Active = slot;
@@ -461,6 +477,10 @@ namespace Firebot.Planner
             Populated.UnionWith(new[] { 1, 2, 3 });
             Unreadable.Clear();
             Requests.Clear();
+            Teams.Clear();
+            Teams[1] = "main";
+            Teams[2] = "arena";
+            Teams[3] = "third";
             OnSet = null;
         }
     }

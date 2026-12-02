@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Firebot.Behaviors.Extra;
 using Firebot.Behaviors.Guild;
 using Firebot.Core;
@@ -33,26 +34,71 @@ internal static class IssueEightTests
 
     public static void StageFallbackDecisions()
     {
-        var now = new DateTime(2026, 11, 25, 12, 0, 0);
-        Check(StageFallbackPolicy.Decide(false, 200, 200, true, now.AddHours(-2), now, 30) == StageFallbackReason.None,
+        Check(StageFallbackPolicy.Decide(false, 200, 200, true, true) == StageFallbackReason.None,
             "Stage Fallback acted while turned off.");
-        Check(StageFallbackPolicy.Decide(true, 200, 200, true, now, now, 30) == StageFallbackReason.LostBoss,
+        Check(StageFallbackPolicy.Decide(true, 200, 200, true, false) == StageFallbackReason.LostBoss,
             "A boss lost at the same stage did not trigger the fallback.");
-        Check(StageFallbackPolicy.Decide(true, 200, 0, true, now, now, 30) == StageFallbackReason.None,
+        Check(StageFallbackPolicy.Decide(true, 200, 0, true, false) == StageFallbackReason.None,
             "A first try at a stage fell back without a lost boss.");
-        Check(StageFallbackPolicy.Decide(true, 200, 0, true, now.AddMinutes(-31), now, 30) == StageFallbackReason.TimeAtStage,
-            "Too long at one stage did not trigger the fallback.");
-        Check(StageFallbackPolicy.Decide(true, 200, 0, true, now.AddMinutes(-31), now, 30, false) == StageFallbackReason.None,
+        Check(StageFallbackPolicy.Decide(true, 200, 0, true, true) == StageFallbackReason.TimeAtWave,
+            "A wave timeout did not trigger the fallback.");
+        Check(StageFallbackPolicy.Decide(true, 200, 0, true, true, false) == StageFallbackReason.None,
             "Stage Fallback fell back again before the boss was tried at the new stage.");
-        Check(StageFallbackPolicy.Decide(true, 200, 0, true, now.AddMinutes(-31), now, 0) == StageFallbackReason.None,
-            "A time limit of 0 still fell back on time.");
-        Check(StageFallbackPolicy.Decide(true, 200, 200, false, now, now, 30) == StageFallbackReason.None,
+        Check(StageFallbackPolicy.Decide(true, 200, 200, false, true) == StageFallbackReason.None,
             "The fallback acted while a boss fight was still running.");
-        Check(StageFallbackPolicy.Decide(true, 1, 1, true, now, now, 30) == StageFallbackReason.None,
+        Check(StageFallbackPolicy.Decide(true, 1, 1, true, true) == StageFallbackReason.None,
             "The fallback tried to go below stage 1.");
         Check(StageFallbackPolicy.Target(200, 3) == 197 && StageFallbackPolicy.Target(2, 5) == 1 &&
               StageFallbackPolicy.Target(200, 99) == 180 && StageFallbackPolicy.Target(200, 0) == 199,
             "The fallback target ignored its limits.");
+        Check(StageFallbackPolicy.Target(200, 3, StageFallbackReason.TimeAtWave) == 199 &&
+              StageFallbackPolicy.Target(200, 3, StageFallbackReason.LostBoss) == 197,
+            "A wave timeout did not step back one stage or a lost boss changed its configured distance.");
+    }
+
+    public static void WaveTimeouts()
+    {
+        var now = new DateTime(2026, 11, 25, 12, 0, 0);
+        var tracker = new WaveTimeoutTracker();
+        var wave = new Dictionary<int, float> { [1] = 1f, [2] = 0.8f };
+        Check(!tracker.Observe(200, wave, now, 1), "A new wave timed out immediately.");
+
+        wave[1] = 0.6f;
+        wave[2] = 0.3f;
+        Check(!tracker.Observe(200, wave, now.AddSeconds(59), 1),
+            "A wave timed out before its clear deadline.");
+        Check(tracker.Observe(200, wave, now.AddMinutes(1), 1),
+            "An uncleared wave did not time out at its deadline.");
+        Check(!tracker.Observe(200, wave, now.AddMinutes(2), 0),
+            "A zero-minute limit still timed out.");
+
+        tracker.Reset();
+        wave = new Dictionary<int, float> { [1] = 0.6f, [2] = 1f };
+        Check(!tracker.Observe(200, wave, now, 1), "The reset-wave fixture timed out immediately.");
+        wave.Remove(1);
+        wave[2] = 0.7f;
+        Check(!tracker.Observe(200, wave, now.AddSeconds(30), 1),
+            "One enemy clearing reset the timer while another in the same wave remained.");
+        wave[2] = 1f;
+        Check(!tracker.Observe(200, wave, now.AddSeconds(40), 1),
+            "An HP bar reset did not restart the wave timer.");
+        wave[1] = 0.5f;
+        Check(!tracker.Observe(200, wave, now.AddSeconds(99), 1),
+            "The reset wave timed out before its new deadline.");
+        Check(tracker.Observe(200, wave, now.AddSeconds(100), 1),
+            "The reset wave did not time out at its new deadline.");
+
+        tracker.Reset();
+        Check(!tracker.Observe(200, new Dictionary<int, float> { [1] = 1f }, now, 1),
+            "A new wave timed out immediately.");
+        Check(!tracker.Observe(200, new Dictionary<int, float>(), now.AddSeconds(30), 1),
+            "An empty health-bar sample was treated as a timeout.");
+        Check(!tracker.Observe(200, new Dictionary<int, float> { [2] = 1f }, now.AddSeconds(40), 1),
+            "A wave after cleared bars inherited the previous wave timer.");
+        Check(!tracker.Observe(201, new Dictionary<int, float> { [2] = 0.8f }, now.AddSeconds(70), 1),
+            "A stage change did not start a fresh wave timer.");
+        Check(!tracker.Observe(201, new Dictionary<int, float> { [2] = float.NaN }, now.AddMinutes(3), 1),
+            "An invalid health reading kept the timed fallback active.");
     }
 
     public static void BossResults()

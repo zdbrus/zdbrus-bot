@@ -422,8 +422,31 @@ internal static class ArenaTests
         f.IntSetting("arena_squad").Value = 2;
         SquadApplier.OnSet = slot => { if (slot == 2) SquadApplier.Active = 2; };
         Run(f.Task.Execute());
-        Check(SquadApplier.Active == 2 && Logger.Messages.Any(s => s.Contains("Could not verify that squad 1 was restored")),
+        Check(SquadApplier.Active == 2 && Logger.Messages.Any(s => s.Contains("Could not verify that your normal squad was restored")),
             "A failed squad restoration was not reported.");
+
+        // The game swaps teams between slots on "Set active": the activated team moves into the active slot.
+        f = Setup();
+        f.SetTokens(1);
+        f.IntSetting("arena_squad").Value = 2;
+        SquadApplier.OnSet = slot =>
+        {
+            var active = SquadApplier.Active;
+            (SquadApplier.Teams[active], SquadApplier.Teams[slot]) = (SquadApplier.Teams[slot], SquadApplier.Teams[active]);
+        };
+        Run(f.Task.Execute());
+        Check(f.FightClicks == 1 && SquadApplier.Active == 1 && SquadApplier.Teams[1] == "main" &&
+              SquadApplier.Teams[2] == "arena" && SquadApplier.Requests.SequenceEqual(new[] { 2, 2 }) &&
+              !Logger.Messages.Any(s => s.Contains("did not switch")),
+            "A slot-swapping squad switch was not followed by team, or the normal team was not restored.");
+
+        f = Setup();
+        f.SetTokens(1);
+        f.IntSetting("arena_squad").Value = 2;
+        SquadApplier.Teams[2] = "main";
+        Run(f.Task.Execute());
+        Check(f.FightClicks == 1 && SquadApplier.Requests.Count == 0,
+            "A squad with the same machines as the active squad was switched to.");
 
         f = Setup();
         f.IntSetting("arena_squad").Value = 2;
