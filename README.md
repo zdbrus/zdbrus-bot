@@ -142,7 +142,8 @@ is left untouched. After a confirmed reset, it waits briefly for the completion 
 
 Scarab uses Noble's tokens by default. Enable **Use Pharaoh's Tokens** in its task settings to allow
 those tokens too. It presses one x1 spin at a time, checks each native spin against those permissions,
-verifies token use before continuing, and never buys tokens or spends gems.
+verifies token use before continuing, and never buys tokens or spends gems. With no tokens to use (and
+no ancient coins when it opens the vault) it does not open the Tavern at all.
 
 Under **F1 > Guild > Awaken Heroes**, choose **Awaken Amount**: x1, x2, x5, x10 or x20 (default x1).
 Awakening uses **Auto** until another selected batch is unaffordable; it does not drop to a smaller

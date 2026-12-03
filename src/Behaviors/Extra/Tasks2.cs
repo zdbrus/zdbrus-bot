@@ -367,6 +367,46 @@ public class ScarabGameTask : BotTask
         _vault = c.CreateEntry("open_vault", true, "Open Pharaoh's Vault", "Opens the vault whenever you have enough ancient coins.");
     }
 
+    private static bool DedicatedVaultTaskEnabled => BotManager.AllTasks
+        .OfType<PharaohsVaultTask>()
+        .Any(task => task.IsEnabled);
+
+    private static double Balance(Il2Cpp.CurrencyCode code)
+    {
+        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
+        return currencies != null && currencies.TryGetValue(code, out var currency) && currency != null
+            ? currency.amount
+            : double.NaN;
+    }
+
+    /// <summary>
+    ///     Token and ancient coin balances are readable without the Tavern. With nothing to spin with and no coin
+    ///     for the vault, the two-hourly run would only open the Scarab screen to read "balance 0" and leave
+    ///     (issue #12: "scarab schedule runs every few hours for no reason even if you have no tokens"). Any
+    ///     balance that cannot be read means a normal run.
+    /// </summary>
+    internal override bool SkipWithoutScreen()
+    {
+        if (Ui.Visible(S) || Ui.Visible(V)) return false;
+
+        var vault = _vault.Value && !DedicatedVaultTaskEnabled;
+        var noble = _play.Value ? Balance(Il2Cpp.CurrencyCode.NoblesToken) : 0;
+        var pharaoh = _play.Value && _allowPharaoh.Value ? Balance(Il2Cpp.CurrencyCode.PharaohsToken) : 0;
+        var coins = vault ? Balance(Il2Cpp.CurrencyCode.AncientCoin) : 0;
+        if (!double.IsFinite(noble) || !double.IsFinite(pharaoh) || !double.IsFinite(coins)) return false;
+        if (noble >= 1 || pharaoh >= 1 || coins >= 1) return false;
+
+        NextRunTime = DateTime.Now.AddMinutes(30);
+        BubbleQuietUntil = NextRunTime;
+        var checkedBalances = new List<string>();
+        if (_play.Value) checkedBalances.Add($"Noble's tokens {noble}");
+        if (_play.Value && _allowPharaoh.Value) checkedBalances.Add($"Pharaoh's tokens {pharaoh}");
+        if (vault) checkedBalances.Add($"ancient coins {coins}");
+        var reading = checkedBalances.Count > 0 ? string.Join(", ", checkedBalances) : "spins and vault are off";
+        Logger.Debug($"[Scarab] Nothing to spend ({reading}); Tavern not opened. Next check {NextRunTime:HH:mm}.");
+        return true;
+    }
+
     public override IEnumerator Execute()
     {
         BubbleQuietUntil = DateTime.Now.AddMinutes(20);
@@ -391,10 +431,7 @@ public class ScarabGameTask : BotTask
             OnStopped();
         }
 
-        var dedicatedVaultTaskEnabled = BotManager.AllTasks
-            .OfType<PharaohsVaultTask>()
-            .Any(task => task.IsEnabled);
-        if (_vault.Value && !dedicatedVaultTaskEnabled && Ui.Clickable(H + "/actionButtons/pharaohVault"))
+        if (_vault.Value && !DedicatedVaultTaskEnabled && Ui.Clickable(H + "/actionButtons/pharaohVault"))
         {
             yield return Ui.Click(H + "/actionButtons/pharaohVault", 1.5f);
             yield return PharaohsVaultTask.OpenAvailableVaults();
