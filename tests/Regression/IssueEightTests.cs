@@ -459,10 +459,13 @@ internal static class IssueEightTests
         GameObject.CreatePath(tome).AddComponent<Button>().onClick.Action =
             () => { Ui.Numbers[runes] -= 10; RiftEvents.Add("tome"); };
 
+        BotManager.TaskClockRestarts = 0;
         Run(task.Execute());
         BotManager.Tasks.Clear();
 
         var order = string.Join(",", RiftEvents);
+        Check(BotManager.TaskClockRestarts == 4,
+            $"Mail and Forbidden Knowledge did not each get a fresh task time limit ({BotManager.TaskClockRestarts} restarts).");
         Check(RiftEvents.Count > 0 && RiftEvents[0] == "mail", "The last boss's mail was not claimed first: " + order);
         var firstHit = RiftEvents.IndexOf("hit");
         Check(firstHit > 0 && RiftEvents.Skip(firstHit).All(e => e == "hit") && RiftEvents.Count(e => e == "hit") == 2,
@@ -472,6 +475,47 @@ internal static class IssueEightTests
         Check(RiftEvents.LastIndexOf("tome") < RiftEvents.IndexOf("knowledge") && RiftEvents.IndexOf("knowledge") < firstHit,
             "Forbidden Knowledge did not run after the tomes and before the first hit: " + order);
         Check(!rift.activeSelf, "The rift stayed open after the visit.");
+    }
+
+    public static void ChaosRiftHitsStopBeforeTimeLimit()
+    {
+        GameObject.Clear();
+        Ui.Texts.Clear();
+        Ui.Numbers.Clear();
+        Logger.Messages.Clear();
+        BotManager.Tasks.Clear();
+        var now = DateTime.Now;
+        var task = new ChaosRiftTask(() => now);
+        task.InitializeConfig("test");
+        task.SetEnabledFromStatus(true);
+        var settings = MelonPreferences.Categories["chaos_rift"].Entries;
+        ((MelonPreferences_Entry<bool>)settings["buy_eclipse_stones"]).Value = false;
+        ((MelonPreferences_Entry<bool>)settings["buy_tomes"]).Value = false;
+        ((MelonPreferences_Entry<string>)settings["holy_guardians"]).Value = "";
+
+        const string moon = "menus/ChaosRift/UIElements/counters/currencyInteraction (MoonStone)/quantity";
+        var rift = GameObject.CreatePath("menus/ChaosRift");
+        rift.activeSelf = false;
+        GameObject.CreatePath("notifications/ChaosRift").AddComponent<Button>().onClick.Action =
+            () => rift.activeSelf = true;
+        GameObject.CreatePath("menus/ChaosRift/closeButton").AddComponent<Button>().onClick.Action =
+            () => rift.activeSelf = false;
+        Ui.Numbers[moon] = 10;
+        Ui.Numbers["menus/ChaosRift/UIElements/counters/currencyInteraction (EclipseStone)/quantity"] = 0;
+        var hits = 0;
+        // Each hit takes a third of the time limit, so the visit has to stop before the third would run out.
+        var hitSeconds = BotSettings.MaxTaskRuntime / 3;
+        GameObject.CreatePath("menus/ChaosRift/UIElements/godParent/hitButton").AddComponent<Button>().onClick.Action =
+            () => { Ui.Numbers[moon]--; hits++; now = now.AddSeconds(hitSeconds); };
+
+        Run(task.Execute());
+
+        Check(hits == 3, $"The rift visit did not stop hitting before the task time limit ({hits} hits).");
+        Check(!rift.activeSelf, "The rift stayed open after stopping for time.");
+        Check(task.DueTime <= now.AddMinutes(2),
+            "The stones left after stopping for time were not scheduled for another visit soon.");
+        Check(Logger.Messages.Any(m => m.Contains("to stay within Max Task Runtime")),
+            "Stopping the hits for time was not logged.");
     }
 
     private sealed class MailTask : Firebot.Core.Tasks.BotTask

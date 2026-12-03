@@ -6,6 +6,7 @@ using Firebot.Behaviors.Extra;
 using Firebot.Core;
 using Firebot.Core.Tasks;
 using Firebot.GameModel.Features.Town.Oracle;
+using Firebot.GameModel.Primitives;
 using Firebot.GameModel.Shared;
 using UnityEngine;
 using Logger = Firebot.Core.Logger;
@@ -17,10 +18,9 @@ public class DailyRewardsTask : BotTask
     public override GameFeature RequiredFeature => GameFeature.Store;
 
     private const float MenuOpenDelay = 2f;
-    private const string OracleGiftButton =
-        P.Menus + "/OracleStore/bg/submenus/extremeValueBundles/items/oraclesGift/Graphics/purchaseButton";
-    private const string OracleGiftClaimed =
-        P.Menus + "/OracleStore/bg/submenus/extremeValueBundles/items/oraclesGift/Graphics/claimedBG";
+    private const string OracleStoreRoot = P.Menus + "/OracleStore";
+    private const string OracleStoreSubmenus = OracleStoreRoot + "/bg/submenus";
+    private const string OracleStoreTabs = OracleStoreRoot + "/bg/submenuButtons";
     private const string MysteryBoxButton =
         P.Menus + "/Store/bg/submenus/valueBundleDaily/Scroll View/Viewport/bundles/mysteryBox/Graphics/purchaseButton";
     private const string MysteryBoxClaimed =
@@ -121,13 +121,50 @@ public class DailyRewardsTask : BotTask
         found(box);
     }
 
-    /// <summary>The box's claim button or claimed marker, under either layout the game has used.</summary>
-    private static string MysteryBoxControl(string box, string control)
+    /// <summary>A shop card's claim button, claimed marker or renew text, under any layout the game has used.</summary>
+    private static string CardControl(string box, string control)
     {
         foreach (var holder in new[] { "/Graphics/", "/claimBg/", "/Graphics/claimBg/", "/" })
             if (Ui.Find(box + holder + control) != null)
                 return box + holder + control;
         return box + "/Graphics/" + control;
+    }
+
+    /// <summary>The shown Oracle's gift card that carries the claim button, or null.</summary>
+    private static string VisibleOracleGift()
+    {
+        var submenus = Ui.Find(OracleStoreSubmenus);
+        if (submenus == null || !submenus.gameObject.activeInHierarchy) return null;
+        // The bundles on the same tab also hold an "oraclesGift" icon; only the card itself has a claim button.
+        foreach (var t in submenus.GetComponentsInChildren<Transform>(false))
+            if (t != null && string.Equals(t.name, "oraclesGift", StringComparison.OrdinalIgnoreCase) &&
+                (t.Find("Graphics/purchaseButton") != null || t.Find("purchaseButton") != null))
+                return Ui.PathOf(t);
+        return null;
+    }
+
+    /// <summary>
+    ///     The Oracle's gift card, wherever the Oracle market shows it: the open tab first, then each daily or
+    ///     value-bundle tab. The game moved it from the extreme value bundles to "Daily deals" (issue #12).
+    /// </summary>
+    private static IEnumerator FindOracleGift(Action<string> found)
+    {
+        var gift = VisibleOracleGift();
+        if (gift == null)
+            foreach (var tab in Ui.VisibleChildren(OracleStoreTabs).ToList())
+            {
+                var name = tab.name.ToLowerInvariant();
+                if (!name.Contains("daily") && !name.Contains("valuebundle") && !name.Contains("extreme")) continue;
+                var path = OracleStoreTabs + "/" + tab.name + "/button";
+                if (!Ui.Clickable(path)) path = OracleStoreTabs + "/" + tab.name;
+                if (!Ui.Clickable(path)) continue;
+                yield return Ui.Click(path, MenuOpenDelay);
+                yield return Ui.WaitUntil(() => VisibleOracleGift() != null, _ => { }, 3f);
+                gift = VisibleOracleGift();
+                if (gift != null) break;
+            }
+
+        found(gift);
     }
 
     public override IEnumerator Execute()
@@ -159,8 +196,8 @@ public class DailyRewardsTask : BotTask
                 yield return FindMysteryBox(value => box = value);
                 if (box != null)
                 {
-                    mysteryButton = MysteryBoxControl(box, "purchaseButton");
-                    mysteryClaimed = MysteryBoxControl(box, "claimedBG");
+                    mysteryButton = CardControl(box, "purchaseButton");
+                    mysteryClaimed = CardControl(box, "claimedBG");
                 }
             }
 
@@ -265,8 +302,13 @@ public class DailyRewardsTask : BotTask
         yield return Notifications.OraclesGift;
         yield return new WaitForSeconds(MenuOpenDelay);
         var claimConfirmed = false;
-        yield return ClaimWithVisibleState(OracleGiftButton, OracleGiftClaimed, "Oracle's gift",
-            value => claimConfirmed = value);
+        string gift = null;
+        yield return FindOracleGift(value => gift = value);
+        if (gift == null)
+            Logger.Warning("[Daily Rewards] Oracle's gift was not found in the Oracle market; trying again later.");
+        else
+            yield return ClaimWithVisibleState(CardControl(gift, "purchaseButton"),
+                CardControl(gift, "claimedBG"), "Oracle's gift", value => claimConfirmed = value);
         yield return Ui.CloseRewards();
         if (claimConfirmed)
         {
@@ -279,7 +321,9 @@ public class DailyRewardsTask : BotTask
             BubbleQuietUntil = _now().AddHours(1);
         }
 
-        var giftReset = OracleStore.NextRunTime;
+        var giftReset = gift != null
+            ? new GameText(CardControl(gift, "renewText")).Time
+            : OracleStore.NextRunTime;
         Schedule(giftReset > _now() ? giftReset : _now().AddHours(24));
         yield return OracleStore.Close;
         Logger.Info($"[Daily Rewards] Claim controls changed for {verifiedStateChanges} reward(s); " +

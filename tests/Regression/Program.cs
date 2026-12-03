@@ -56,6 +56,7 @@ internal static class Program
             Test("free pickaxes wait for the threshold instead of every pickaxe (#8)", IssueEightTests.PickaxesWaitForThreshold);
             Test("Chaos Rift is not reopened when there is nothing to do (#8)", IssueEightTests.ChaosRiftIdleVisits);
             Test("Chaos Rift claims mail, buys, upgrades and spends knowledge before the hits (#12)", IssueEightTests.ChaosRiftHitsLast);
+            Test("Chaos Rift stops hitting before the task time limit and comes back (#12)", IssueEightTests.ChaosRiftHitsStopBeforeTimeLimit);
             Test("research nodes are numbered by screen position (#10)", IssueEightTests.ResearchNodesAreNumberedByScreenPosition);
             Test("arena and prestige numbers on dot-thousands PCs are read (#10)", IssueEightTests.NumbersOnDotThousandsPcsAreRead);
             Test("timers written in units are read (#10)", IssueEightTests.TimersInUnitsAreRead);
@@ -64,6 +65,7 @@ internal static class Program
             Test("Temple Prestige checks without closing screens, on its own interval (#6, #8)", IssueEightTests.TempleChecksWithoutScreen);
             Test("closed Chaos Rift leaves guardian upgrade notifications active", LogIssueTests.ChaosRiftCooldown);
             Test("Mystery Box store claims distinguish claimed and unreadable states", LogIssueTests.MysteryBoxClaims);
+            Test("Oracle's gift is found and claimed on the Daily deals tab (#12)", LogIssueTests.OraclesGiftOnDailyDeals);
             Test("Mystery Box openings require free controls and readable confirmation", LogIssueTests.MysteryBoxOpening);
             Test("arena power, rank and token readings fail closed", ArenaTests.PowerParsing);
             Test("arena selects the weakest valid in-limit opponent", ArenaTests.Selection);

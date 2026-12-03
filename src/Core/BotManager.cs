@@ -34,6 +34,14 @@ public static class BotManager
     private static bool _shouldPauseAutoUpgrade;
     private static BotTask _executingTask;
     private static DateTime _lastStepAt;
+    private static bool _restartTaskClock;
+
+    /// <summary>
+    ///     Gives the running task a fresh Max Task Runtime from its next step. A task that runs another task in the
+    ///     middle of its visit (Chaos Rift runs Mail and Forbidden Knowledge) calls it around that run, so the limit
+    ///     applies to each part instead of their sum (issue #12: Chaos Rift timed out inside Forbidden Knowledge).
+    /// </summary>
+    internal static void RestartTaskClock() => _restartTaskClock = true;
 
     /// <summary>
     ///     When the loop's sleep is due to end, or <see cref="DateTime.MaxValue" /> while it is not asleep — the
@@ -526,8 +534,10 @@ public static class BotManager
             // working there is no sleep to be late for.
             // Right after a task that left its hub open, look again soon: if nothing else is due the idle cleanup
             // closes the hub then, instead of a full scan later (issue #10: tasks lingered on the town and arena
-            // screens for 5 to 20 seconds).
-            var scanWait = ranTask && retainedHub ? Math.Min(1f, ScanInterval) : ScanInterval;
+            // screens for 5 to 20 seconds). The same holds while the cleanup is only waiting for a pause in the
+            // player's input: one mouse move in that first second otherwise left the hub open for a whole scan
+            // interval (issue #12: the town stayed open after research).
+            var scanWait = retainedHub && (ranTask || cleanupBusy) ? Math.Min(1f, ScanInterval) : ScanInterval;
             _nextScanDueAt = DateTime.Now + TimeSpan.FromSeconds(scanWait);
             yield return new WaitForSeconds(scanWait);
         }
@@ -545,6 +555,7 @@ public static class BotManager
         var timeoutEnabled = timeoutSeconds > 0f;
         var stopwatch = Stopwatch.StartNew();
         var guardedRoutine = CoroutineGuard.Run(routine, context);
+        _restartTaskClock = false;
 
         try
         {
@@ -552,6 +563,12 @@ public static class BotManager
             {
                 object current = null;
                 bool movedNext;
+
+                if (_restartTaskClock)
+                {
+                    _restartTaskClock = false;
+                    stopwatch.Restart();
+                }
 
                 if (timeoutEnabled && stopwatch.Elapsed.TotalSeconds > timeoutSeconds)
                 {

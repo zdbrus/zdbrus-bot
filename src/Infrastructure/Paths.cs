@@ -161,7 +161,8 @@ public static class Paths
 
                 public const string CloseBtn = Root + "/closeButton";
 
-                private const string OraclesGift = Root + "/bg/submenus/extremeValueBundles/items/oraclesGift/Graphics";
+                private const string OraclesGift =
+                    Root + "/bg/submenus/valueBundlesDaily/Scroll View/Viewport/items/oraclesGift/Graphics";
 
                 public const string OraclesGiftBtn = OraclesGift + "/purchaseButton/";
 

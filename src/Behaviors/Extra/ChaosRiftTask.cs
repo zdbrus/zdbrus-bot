@@ -34,6 +34,11 @@ public class ChaosRiftTask : BotTask
     private MelonPreferences_Entry<bool> _useEclipse;
     private int _hits;
     private int _purchases;
+    private DateTime _clockStartedAt;
+    private bool _outOfTime;
+
+    /// <summary>Seconds kept free at the end of a visit for one more hit, its rewards and closing the rift.</summary>
+    private const double HitReserveSeconds = 10;
 
     public ChaosRiftTask() : this(() => DateTime.Now) { }
 
@@ -113,6 +118,8 @@ public class ChaosRiftTask : BotTask
 
         NextRunTime = _now().AddHours(6);
         _moreHitsPending = false;
+        _outOfTime = false;
+        _clockStartedAt = _now();
         _hits = 0;
         _purchases = 0;
         // Opening the rift can cover the guardian bubble, so remember its state before opening the menu.
@@ -185,7 +192,7 @@ public class ChaosRiftTask : BotTask
 
         yield return HitAll();
 
-        if (_hits >= 30)
+        if (_hits >= 30 || _outOfTime)
         {
             _moreHitsPending = true;
             NextRunTime = _now().AddMinutes(2);
@@ -222,15 +229,20 @@ public class ChaosRiftTask : BotTask
 
     /// <summary>
     ///     Runs another task in the middle of this visit, as the scheduler would, when the player has it turned on.
+    ///     That task and the rest of the visit each get a full Max Task Runtime: counted together they went past
+    ///     a short limit, and the bot stopped the visit inside Forbidden Knowledge before any hit (issue #12).
     /// </summary>
     private IEnumerator RunTask(string className, string why)
     {
         var task = Sibling(className);
         if (task == null) yield break;
         Logger.Info($"[Chaos Rift] Running {task.SectionTitle} now: it {why}.");
+        BotManager.RestartTaskClock();
         yield return task.Execute();
         task.LastRunTime = _now();
         task.EnsureScheduled();
+        BotManager.RestartTaskClock();
+        _clockStartedAt = _now();
     }
 
     private IEnumerator HolyUpgrades()
@@ -263,6 +275,16 @@ public class ChaosRiftTask : BotTask
         var useEclipse = _useEclipse?.Value != false;
         while (_hits < 30 && (Ui.NumberAt(Moon) > 0 || (useEclipse && Ui.NumberAt(Eclipse) > 0)) && Ui.Clickable(Hit))
         {
+            // Stop before Max Task Runtime ends the visit mid-hit; at least one hit is made so a very short limit
+            // still makes progress.
+            if (_hits > 0 && (_now() - _clockStartedAt).TotalSeconds > BotSettings.MaxTaskRuntime - HitReserveSeconds)
+            {
+                _outOfTime = true;
+                Logger.Info($"[Chaos Rift] Stopping after {_hits} hit(s) to stay within Max Task Runtime; " +
+                            "hitting again in 2 minutes.");
+                break;
+            }
+
             var moonBefore = Ui.NumberAt(Moon);
             var eclipseBefore = Ui.NumberAt(Eclipse);
             yield return Ui.Click(Hit, 3f, "Chaos Rift hit");
