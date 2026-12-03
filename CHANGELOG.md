@@ -1,5 +1,11 @@
 ﻿# Changelog
 
+## 0.7.90 (2026-12-03)
+- **The Oracle's gift is claimed again (issue #12).** The game moved the free daily gift in the Oracle market to the "Daily deals" tab, so the bot reported "button is not available" and never claimed it. It now finds the gift card on whichever daily or value-bundle tab shows it (skipping the small gift icons inside the bundles) and reads the next gift time from that card.
+- **Town closes promptly after a task that left it open (issue #12).** If you moved the mouse or clicked in the first second after a task like Research, the bot waited a whole scan interval (20 seconds or more on longer settings) before closing Town. It now looks again every second until you pause for 3 seconds, then closes it.
+- **Chaos Rift no longer times out partway through (issue #12).** The Mail and Forbidden Knowledge runs it does before the fight counted against Chaos Rift's own Max Task Runtime, so with a short runtime the visit was stopped inside Forbidden Knowledge before any hit. Each of those runs, and the rest of the visit, now get the full runtime. When the runtime is too short for all the hits, the bot stops hitting in time and comes back two minutes later for the rest.
+- **No more startup warning about the Stage Fallback seconds description** ("177 chars need about 4 lines"). The help text was shortened to fit its box.
+
 ## 0.7.89 (2026-12-03)
 - **Scarab no longer opens the Tavern every two hours when you have nothing to spend (issue #12).** It now checks your Noble's tokens (and Pharaoh's tokens if allowed, and ancient coins if it opens the vault) without opening anything, and only goes to the Scarab screen when there is something to use. With nothing to spend it checks again every 30 minutes, silently.
 

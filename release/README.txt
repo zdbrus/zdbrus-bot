@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.88 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.90 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -27,7 +27,8 @@ when their amount is readable and the opening control shows no price; otherwise 
 Free Pickaxes waits at least ten minutes before retrying an unreadable quantity or an unconfirmed claim
 even if its notification remains lit or the game restarts. Below the claim threshold it comes back when
 enough pickaxes should have built up, not for every new one. Chaos Rift opens only when its bubbles
-light; a visit with nothing to hit or buy mutes it for 3 hours. Notification cooldowns and separate
+light; a visit with nothing to hit or buy mutes it for 3 hours. With a short Max Task Runtime the rift
+hits stop in time and continue two minutes later. Notification cooldowns and separate
 Chaos Rift and Mystery Box retries also continue after a restart. Like other task schedules, these
 waits are shared across accounts on the same installation, so switching accounts can carry one over.
 F1 > Prestige shows the last decision and controls. Growth efficiency is the primary free-prestige

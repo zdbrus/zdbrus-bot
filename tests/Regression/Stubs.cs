@@ -396,6 +396,8 @@ namespace Firebot.Core
     {
         internal static readonly List<Firebot.Core.Tasks.BotTask> Tasks = new();
         internal static IReadOnlyList<Firebot.Core.Tasks.BotTask> AllTasks => Tasks;
+        internal static int TaskClockRestarts;
+        internal static void RestartTaskClock() => TaskClockRestarts++;
         public static bool IsBusy => IsRunning && IsTaskExecuting;
         public static bool IsRunning;
         public static bool IsTaskExecuting;

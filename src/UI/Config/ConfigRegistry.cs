@@ -507,8 +507,9 @@ internal static class ConfigRegistry
             "Allowed range: 1 to 20. Default: 3.",
 
         ["boss_retry/fallback_seconds"] =
-            "Fall back one stage if a wave at your highest stage is not cleared in time.\n" +
-            "Boss fights and farming are not timed. 0 = only after a lost boss. Allowed range: 0 to 14400 seconds.",
+            "Seconds a wave at your top stage may take before stepping back.\n" +
+            "Bosses and farming are not timed. 0 = only after a lost boss.\n" +
+            "Allowed range: 0 to 14400. Default: 60.",
 
         ["temple_prestige/check_minutes"] =
             "How often the bot reads the stage to decide on a prestige.\n" +

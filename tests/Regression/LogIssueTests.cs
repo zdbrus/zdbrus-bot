@@ -395,6 +395,56 @@ internal static class LogIssueTests
         Notifications.OnCheckIn = null;
     }
 
+    public static void OraclesGiftOnDailyDeals()
+    {
+        // Odin's Oracle market map (issue #12): the gift card moved to the "Daily deals" tab, whose bundles also
+        // carry an "oraclesGift" icon without a claim button.
+        const string store = "menus/OracleStore";
+        const string tabs = store + "/bg/submenuButtons";
+        const string items = store + "/bg/submenus/valueBundlesDaily/Scroll View/Viewport/items";
+        const string card = items + "/oraclesGift/Graphics";
+        GameObject.Clear();
+        Ui.Texts.Clear();
+        Ui.Numbers.Clear();
+        GameText.Times.Clear();
+        Logger.Messages.Clear();
+        Il2Cpp.GameInitialize.Loaded = true;
+        Il2Cpp.GameInitialize.HandlerLoader = new();
+        Il2Cpp.GameInitialize.HandlerLoader.CharacterLevel.Level = 250;
+        Notifications.OnMysteryBox = null;
+        Notifications.OnCheckIn = null;
+        var now = DateTime.Now;
+        var task = new DailyRewardsTask(() => now);
+        task.InitializeConfig("test");
+        task.SetEnabledFromStatus(true);
+        GameObject.CreatePath("notifications/OraclesGift");
+
+        var daily = GameObject.CreatePath(store + "/bg/submenus/valueBundlesDaily");
+        daily.activeSelf = false;
+        GameObject.CreatePath(items + "/valueBundle (1)/Graphics/oraclesGift");
+        var claims = 0;
+        var claimed = GameObject.CreatePath(card + "/claimedBG");
+        claimed.activeSelf = false;
+        GameObject.CreatePath(card + "/purchaseButton").AddComponent<Button>().onClick.Action =
+            () => { claims++; claimed.activeSelf = true; };
+        GameObject.CreatePath(card + "/renewText");
+        var renewAt = now.AddHours(13);
+        GameText.Times[card + "/renewText"] = renewAt;
+        var dailyClicks = 0;
+        var otherClicks = 0;
+        GameObject.CreatePath(tabs + "/celestialChests/button").AddComponent<Button>().onClick.Action =
+            () => otherClicks++;
+        GameObject.CreatePath(tabs + "/valueBundlesDaily/button").AddComponent<Button>().onClick.Action =
+            () => { dailyClicks++; daily.activeSelf = true; };
+
+        Run(task.Execute());
+
+        Check(dailyClicks == 1 && otherClicks == 0, "The Daily deals tab was not the one opened for the Oracle's gift.");
+        Check(claims == 1 && !Logger.Messages.Any(m => m.Contains("not found")),
+            "The Oracle's gift on the Daily deals tab was not claimed.");
+        Check(task.NextRunTime == renewAt, "The next Oracle's gift was not scheduled from its renew time.");
+    }
+
     public static void MysteryBoxOpening()
     {
         const string inventory = "menus/Inventory";

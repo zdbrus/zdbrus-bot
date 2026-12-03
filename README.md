@@ -88,7 +88,9 @@ Free Pickaxes waits at least ten minutes before retrying an unreadable quantity 
 even if its notification remains lit or the game restarts. Below your **Pickaxe Claim Threshold** it
 comes back when enough pickaxes should have built up, not for every new pickaxe. Chaos Rift opens only
 when its bubbles light (or more stones are left than one visit hits); a visit with nothing to hit or
-buy mutes the rift for 3 hours. Notification cooldowns and separate
+buy mutes the rift for 3 hours. When **Max Task Runtime** is short, the rift hits stop in time and
+continue two minutes later; the Mail and Forbidden Knowledge runs it does first each get their own
+runtime. Notification cooldowns and separate
 Chaos Rift and Mystery Box retries also continue after a restart. Like other task schedules, these
 waits are shared across accounts on the same installation, so switching accounts can carry one over.
 
