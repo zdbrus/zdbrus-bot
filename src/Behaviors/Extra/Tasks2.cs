@@ -373,7 +373,11 @@ public class ScarabGameTask : BotTask
         NextRunTime = DateTime.Now.AddHours(2);
         yield return Ui.OpenTownBuilding("tavern");
         yield return Ui.Click(P.Popups + "/TavernSelection/bg/scarabGame", 2.5f);
-        if (!Ui.Visible(S)) yield break;
+        if (!Ui.Visible(S))
+        {
+            yield return Ui.LeaveTavern();
+            yield break;
+        }
 
         if (_play.Value)
         {
@@ -398,6 +402,7 @@ public class ScarabGameTask : BotTask
         }
 
         if (Ui.Visible(S)) yield return Ui.Click(S + "/closeButton");
+        yield return Ui.LeaveTavern();
     }
 
 }
@@ -455,6 +460,7 @@ public class ScarabMilestonesTask : BotTask
         if (Ui.Visible(Popup)) yield return Ui.Click(Popup + "/closeButton", 0.8f);
         if (Ui.Visible(V)) yield return Ui.Click(V + "/closeButton", 0.8f);
         if (Ui.Visible(S)) yield return Ui.Click(S + "/closeButton");
+        yield return Ui.LeaveTavern();
     }
 }
 
@@ -688,6 +694,7 @@ public class PharaohsVaultTask : BotTask
 
         if (Ui.Visible(V)) yield return Ui.Click(V + "/closeButton", 0.8f);
         if (Ui.Visible(S)) yield return Ui.Click(S + "/closeButton");
+        yield return Ui.LeaveTavern();
     }
 
     internal static IEnumerator OpenAvailableVaults()
@@ -1159,36 +1166,55 @@ public class OpenChestsTask : BotTask
 ///     After a lost boss fight the game keeps farming the stage until someone presses "Boss". This presses it again
 ///     every few minutes, once the heroes have had time to level. Losing costs nothing.
 ///     <para>
-///         With Stage Fallback on (issue #6) a lost boss steps back the configured distance; a wave that takes too
-///         long to clear steps back one stage. The next try comes after "Minutes Between Tries".
+///         Every boss fight is followed to its end, both the bot's own presses and the fights the game starts itself
+///         after clearing a stage's waves, and the result is logged (issue #12). With Stage Fallback on (issue #6) a
+///         lost boss steps back the configured distance; a wave at your highest stage that takes too long to clear
+///         steps back one stage. The next try comes after "Minutes Between Tries".
 ///     </para>
 /// </summary>
 public class BossRetryTask : BotTask
 {
     private const string Fight = P.Battle + "/rightSideUI/fightBossButton";
-    private const string GoBackStage = P.Battle + "/topSideUI/stageProgression/goBackStage";
-    private const string GoForthStage = P.Battle + "/topSideUI/stageProgression/goForthStage";
-    private const string EnemyRoot = P.Battle + "/battle/characters/enemies";
-    private const string EnemyHealthFill = "enemyLogic/BoneFollower/healthBarSimpleBg/emptyBar/healthBar/fill";
-    private const float WaveSampleIntervalSeconds = 0.25f;
+    private const string FightTop = P.Battle + "/topSideUI/fightBossButton";
+    private const string StageProgression = P.Battle + "/topSideUI/stageProgression";
+    private const string BossTimer = StageProgression + "/bossTimerProgressBarBg";
+    private const string GoBackStage = StageProgression + "/goBackStage";
+    private const string GoForthStage = StageProgression + "/goForthStage";
+    private const float SampleIntervalSeconds = 0.25f;
+    private const float FullScanIntervalSeconds = 2f;
+    private const int StageLogSeconds = 10;
+    private const int SteppingTimeoutSeconds = 60;
     private MelonPreferences_Entry<int> _minutes;
     private MelonPreferences_Entry<bool> _fallback;
     private MelonPreferences_Entry<int> _fallbackStages;
-    private MelonPreferences_Entry<int> _fallbackMinutes;
+    private MelonPreferences_Entry<int> _fallbackSeconds;
+    private MelonPreferences_Entry<int> _legacyFallbackMinutes;
+    private MelonPreferences_Entry<bool> _fallbackSecondsMigrated;
     private MelonPreferences_Entry<bool> _climbBack;
-    private readonly WaveTimeoutTracker _waveTimeout = new();
+    private readonly WaveTimeoutTracker _waveTimer = new();
+    private readonly BossFightWatch _watch = new();
     private bool _fellBack;
     private int _lastAttemptStage;
-    private bool _triedBossSinceFallback = true;
+    private int _lostBossStage;
+    private int _climbedToStage;
+    private bool _waveTimedOut;
+    private bool _selfRequested;
+    private DateTime _retryDueAt;
+    private DateTime _waveTimeoutBlockedUntil;
+    private bool _stepping;
+    private DateTime _steppingSince;
+    private bool _sampling;
+    private float _nextSampleAt;
+    private float _nextFullScanAt;
+    private int _loggedStage;
+    private DateTime _lastStageLogAt;
+    private bool _lastBossFight;
+    private bool _waveReadWarned;
+    private int _waitingWavesLoggedStage;
     private bool _noControlLogged;
     private bool _fightMissingLogged;
+    private readonly MenuButtonWatch _covered = new();
     private bool _movedFightLogged;
-    private bool _healthReadWarningLogged;
-    private bool _waveTimeoutQueued;
-    private float _nextWaveSampleAt;
-    private DateTime _waveTimeoutRetryAt;
-    private int _pendingStage;
-    private int _pendingAttempt;
     protected override bool EnabledByDefault => true;
 
     /// <summary>Pressing "Boss" works with a menu open, so the player's screen is never closed for it.</summary>
@@ -1202,70 +1228,280 @@ public class BossRetryTask : BotTask
             "Minutes Between Tries. Default: off.");
         _fallbackStages = c.CreateEntry("fallback_stages", 3, "Stages To Fall Back",
             "How many stages to step back. 1 to 20. Default: 3.");
-        _fallbackMinutes = c.CreateEntry("fallback_minutes", 1, "Max Minutes Per Wave",
-            "Fall back one stage if a wave is not cleared within this time. The timer resets when enemy health bars " +
-            "clear or reset. 0 = only after a lost boss. Up to 240. Default: 1.");
+        _legacyFallbackMinutes = c.CreateEntry("fallback_minutes", 1, "Previous Max Minutes Per Wave",
+            "Kept to convert the previous setting to seconds.", is_hidden: true);
+        _fallbackSeconds = c.CreateEntry("fallback_seconds", 60, "Max Seconds Per Wave",
+            "Fall back one stage if a wave at your highest stage is not cleared within this time. Boss fights and " +
+            "farming are not timed. 0 = only after a lost boss. Up to 14400 seconds. Default: 60.");
+        _fallbackSecondsMigrated = c.CreateEntry("fallback_seconds_migrated", false, "Fallback Seconds Migrated",
+            "Kept by the bot.", is_hidden: true);
+        if (!_fallbackSecondsMigrated.Value)
+        {
+            _fallbackSeconds.Value = WaveTimeoutTracker.LegacyMinutesToSeconds(_legacyFallbackMinutes.Value);
+            _fallbackSecondsMigrated.Value = true;
+            c.SaveToFile();
+        }
         _climbBack = c.CreateEntry("climb_back", true, "Climb Back After Fallback",
             "After a fall back, return to your highest stage with the next-stage arrow before pressing Boss. " +
             "Only applies after the bot itself fell back. Default: on.");
     }
 
+    /// <summary>
+    ///     Four times a second while the bot runs: logs stage changes, follows boss fights to their end, and times the
+    ///     wave at your highest stage. A lost boss or a timed-out wave asks the scheduler to run this task next.
+    /// </summary>
     internal override void OnFrameUpdate()
     {
-        if (!BotManager.IsRunning || !IsEnabled || _fallback?.Value != true || _fallbackMinutes?.Value <= 0)
+        if (!BotManager.IsRunning || !IsEnabled)
         {
-            _waveTimeout.Reset();
-            _waveTimeoutQueued = false;
-            _nextWaveSampleAt = 0f;
+            if (_sampling) StopSampling();
             return;
         }
 
-        if (Time.unscaledTime < _nextWaveSampleAt) return;
-        _nextWaveSampleAt = Time.unscaledTime + WaveSampleIntervalSeconds;
+        if (Time.unscaledTime < _nextSampleAt) return;
+        _nextSampleAt = Time.unscaledTime + SampleIntervalSeconds;
+        _sampling = true;
+        var now = DateTime.Now;
+        if (_stepping && now - _steppingSince > TimeSpan.FromSeconds(SteppingTimeoutSeconds)) _stepping = false;
 
-        if (!PlayerStats.TryGetCurrentStage(out var stage) || !TryReadEnemyHealthBars(out var healthBars))
+        var stageKnown = PlayerStats.TryGetCurrentStage(out var stage);
+        var bossFight = BossFightRunning(out var timer, out var flag);
+        if (stageKnown) LogStageChange(stage, now);
+        if (bossFight != _lastBossFight)
         {
-            _waveTimeout.Reset();
-            if (!_healthReadWarningLogged && stage > 0)
+            _lastBossFight = bossFight;
+            Logger.Debug($"[Boss Retry] Boss fight {(bossFight ? "started" : "ended")} at stage " +
+                         $"{(stageKnown ? stage.ToString() : "?")} (boss timer {timer}, game flag {flag}).");
+        }
+
+        WatchBossFight(stageKnown, stage, bossFight, now);
+        TimeWave(stageKnown, stage, bossFight, now);
+    }
+
+    private void StopSampling()
+    {
+        _sampling = false;
+        _nextSampleAt = 0f;
+        _watch.Clear();
+        _waveTimer.Reset();
+        _waveTimedOut = false;
+        _stepping = false;
+        _loggedStage = 0;
+        _lastBossFight = false;
+    }
+
+    /// <summary>
+    ///     Odin asked for every stage change in the log (issue #12). Quick runs of stages are merged into one line
+    ///     every 10 s, and the bot's own arrow presses are already logged as they are made.
+    /// </summary>
+    private void LogStageChange(int stage, DateTime now)
+    {
+        if (_loggedStage <= 0 || _stepping)
+        {
+            _loggedStage = stage;
+            return;
+        }
+
+        if (stage == _loggedStage || now - _lastStageLogAt < TimeSpan.FromSeconds(StageLogSeconds)) return;
+        var line = $"[Stage] {_loggedStage} -> {stage}";
+        if (PlayerStats.TryGetMaxStage(out var max) && stage < max) line += $" (highest {max})";
+        if (_fallback?.Value == true) Logger.Info(line);
+        else Logger.Debug(line);
+        _loggedStage = stage;
+        _lastStageLogAt = now;
+    }
+
+    /// <summary>
+    ///     Whether a boss fight is on. The boss timer above the stage number shows only during one; when the battle's
+    ///     top bar is not on screen the game's own flag answers instead.
+    /// </summary>
+    private static bool BossFightRunning(out string timer, out string flag)
+    {
+        var flagRead = PlayerStats.TryGetBossWaveActive(out var active);
+        flag = flagRead ? active ? "on" : "off" : "unread";
+        var bar = Ui.Find(StageProgression);
+        var bossTimer = bar != null && bar.gameObject.activeInHierarchy ? Ui.Find(BossTimer) : null;
+        if (bossTimer == null)
+        {
+            timer = "not on screen";
+            return flagRead && active;
+        }
+
+        var shown = bossTimer.gameObject.activeInHierarchy;
+        timer = shown ? "shown" : "hidden";
+        return shown;
+    }
+
+    private void WatchBossFight(bool stageKnown, int stage, bool bossFight, DateTime now)
+    {
+        if (!_watch.Active && bossFight && stageKnown) _watch.FightSeen(stage, now);
+        if (!_watch.Active) return;
+        var fightUp = _watch.Started && !bossFight && stageKnown && stage == _watch.Stage && FightUp(true);
+        var result = _watch.Observe(stageKnown, stage, bossFight, fightUp, now, out var gaveUp);
+        if (result != BossResult.Pending) OnBossResult(result, stage);
+        else if (gaveUp) OnBossGaveUp(stage);
+    }
+
+    /// <summary>
+    ///     Logs how a boss fight ended. A lost fight, the bot's own or the game's at your highest stage, makes the
+    ///     fallback run right away instead of at the next try.
+    /// </summary>
+    private void OnBossResult(BossResult result, int stageNow)
+    {
+        var stage = _watch.Stage;
+        var attempt = _watch.Attempt;
+        var head = attempt > 0
+            ? $"[Boss Retry] Attempt {attempt} at stage {stage}: "
+            : $"[Boss Retry] The game's own boss fight at stage {stage}: ";
+        var line = head + result switch
+        {
+            BossResult.Beaten => $"boss beaten (now at stage {stageNow}).",
+            BossResult.NotBeaten => "boss not beaten.",
+            _ => $"result unknown; the stage is now {stageNow}."
+        };
+        if (attempt > 0 || result == BossResult.NotBeaten || stage == _climbedToStage) Logger.Info(line);
+        else Logger.Debug(line);
+        if (stage == _climbedToStage) _climbedToStage = 0;
+
+        if (result == BossResult.NotBeaten && _fallback?.Value == true &&
+            (attempt > 0 || PlayerStats.TryGetMaxStage(out var max) && stage >= max))
+        {
+            _lostBossStage = stage;
+            RunSoon();
+        }
+
+        if (attempt > 0 || _lastAttemptStage == stage) _lastAttemptStage = 0;
+        _watch.Clear();
+    }
+
+    /// <summary>
+    ///     A watch with no result is dropped. A press of the bot keeps its stage, so a "Boss" button still up at the
+    ///     same stage at the next try counts as a lost boss, as before.
+    /// </summary>
+    private void OnBossGaveUp(int stageNow)
+    {
+        var head = _watch.Attempt > 0
+            ? $"[Boss Retry] Attempt {_watch.Attempt} at stage {_watch.Stage}: "
+            : $"[Boss Retry] The game's own boss fight at stage {_watch.Stage}: ";
+        var line = head + (_watch.Started
+            ? $"no result after {BossFightWatch.GiveUpSeconds} s; the stage is now {stageNow}."
+            : $"no boss fight was seen within {BossFightWatch.StartSeconds} s of the press.");
+        if (_watch.Attempt > 0) Logger.Info(line);
+        else Logger.Debug(line);
+        _watch.Clear();
+    }
+
+    /// <summary>
+    ///     Times the wave at your highest stage by the game's own wave counter (issue #12: reading enemy health bars
+    ///     failed, so the old timer never ran). Boss fights, farming, lower stages and the wait after a fallback are
+    ///     not timed.
+    /// </summary>
+    private void TimeWave(bool stageKnown, int stage, bool bossFight, DateTime now)
+    {
+        if (_fallback?.Value != true || _fallbackSeconds.Value <= 0)
+        {
+            _waveTimer.Reset();
+            _waveTimedOut = false;
+            return;
+        }
+
+        if (!stageKnown || !PlayerStats.TryGetCurrentWave(out var wave, out var farming))
+        {
+            _waveTimer.Reset();
+            if (stageKnown && !_waveReadWarned)
             {
-                _healthReadWarningLogged = true;
-                Logger.Warning("[Boss Retry] Enemy health bars could not be read; timed Stage Fallback is paused. " +
-                               "Lost-boss fallback is unchanged.");
+                _waveReadWarned = true;
+                Logger.Warning("[Boss Retry] The wave could not be read, so Max Seconds Per Wave is paused. " +
+                               "Fallback after a lost boss still works.");
             }
 
             return;
         }
 
-        _healthReadWarningLogged = false;
-        var now = DateTime.Now;
-        if (!_waveTimeout.Observe(stage, healthBars, now, _fallbackMinutes.Value))
-        {
-            _waveTimeoutQueued = false;
-            _waveTimeoutRetryAt = DateTime.MinValue;
-            return;
-        }
+        var timed = now >= _waveTimeoutBlockedUntil && PlayerStats.TryGetMaxStage(out var max) &&
+                    StageFallbackPolicy.TimesWave(stage, max, farming, bossFight, FightUp(false));
+        if (!_waveTimer.Observe(stage, wave, timed, now, _fallbackSeconds.Value) || _waveTimedOut) return;
+        _waveTimedOut = true;
+        RunSoon();
+    }
 
-        if (_waveTimeoutQueued || now < _waveTimeoutRetryAt) return;
-        _waveTimeoutQueued = true;
+    private void RunSoon()
+    {
+        _selfRequested = true;
         RequestRunNow();
+    }
+
+    private void BeginStepping()
+    {
+        _stepping = true;
+        _steppingSince = DateTime.Now;
+    }
+
+    /// <summary>Whether the "Boss" button is up. The thorough check also scans for a moved button, at most every 2 s.</summary>
+    private bool FightUp(bool thorough)
+    {
+        if (Ui.Clickable(Fight) || Ui.Clickable(FightTop)) return true;
+        if (!thorough || Time.unscaledTime < _nextFullScanAt) return false;
+        _nextFullScanAt = Time.unscaledTime + FullScanIntervalSeconds;
+        return Ui.Clickable(FindFightButton());
     }
 
     public override IEnumerator Execute()
     {
         var now = DateTime.Now;
-        NextRunTime = now.AddMinutes(Math.Max(1, _minutes.Value));
-        _waveTimeoutQueued = false;
-        _waveTimeoutRetryAt = now.AddMinutes(Math.Max(1, _minutes.Value));
+        var interval = Math.Max(1, _minutes.Value);
+        // A run asked for by a lost boss or a timed-out wave only falls back; the next press waits for its time.
+        var due = !_selfRequested || now >= _retryDueAt;
+        _selfRequested = false;
+        if (due) _retryDueAt = now.AddMinutes(interval);
+        NextRunTime = _retryDueAt;
+        _stepping = false;
         var stageKnown = PlayerStats.TryGetCurrentStage(out var stage);
+        var bossFight = BossFightRunning(out _, out _);
 
-        // A press whose fight was still running when the last run ended: log its result now, before the climb
-        // back below can move the stage.
-        if (_pendingStage > 0)
+        var waveFlagged = _waveTimedOut;
+        _waveTimedOut = false;
+        var waveTimedOut = waveFlagged && stageKnown && _waveTimer.IsTimedOut(stage, now, _fallbackSeconds.Value);
+        if (waveTimedOut)
         {
-            var result = BossResultPolicy.Decide(_pendingStage, stageKnown, stage, Ui.Clickable(FindFightButton()));
-            if (result != BossResult.Pending) LogResult(result, stage);
+            _waveTimer.Reset();
+            _waveTimeoutBlockedUntil = _retryDueAt;
         }
 
+        if (_lostBossStage > 0 && stageKnown && stage != _lostBossStage) _lostBossStage = 0;
+        var lostStage = _lostBossStage > 0 ? _lostBossStage : due && !_watch.Active ? _lastAttemptStage : 0;
+        var fightUp = !bossFight && Ui.Clickable(FindFightButton());
+        var reason = stageKnown
+            ? StageFallbackPolicy.Decide(_fallback.Value, stage, lostStage, fightUp, waveTimedOut, bossFight)
+            : StageFallbackReason.None;
+        if (reason != StageFallbackReason.None)
+        {
+            var target = StageFallbackPolicy.Target(stage, _fallbackStages.Value, reason);
+            Logger.Info(reason == StageFallbackReason.LostBoss
+                ? $"[Boss Retry] Lost the boss at stage {stage}; falling back to stage {target}."
+                : $"[Boss Retry] A wave at stage {stage} was not cleared within {_fallbackSeconds.Value} seconds; " +
+                  $"falling back one stage to {target}.");
+            var reached = stage;
+            BeginStepping();
+            yield return FallBack(stage, target, value => reached = value);
+            _stepping = false;
+            _lastAttemptStage = 0;
+            _lostBossStage = 0;
+            if (reached < stage)
+            {
+                _waveTimer.Reset();
+                _fellBack = true;
+                _retryDueAt = DateTime.Now.AddMinutes(interval);
+                _waveTimeoutBlockedUntil = _retryDueAt;
+                NextRunTime = _retryDueAt;
+                Logger.Info($"[Boss Retry] Now farming stage {reached}; next try in {interval} minute(s).");
+                yield break;
+            }
+        }
+
+        if (!due) yield break;
+
+        var climbed = false;
         if (_fellBack && _climbBack.Value && stageKnown && PlayerStats.TryGetMaxStage(out var maxStage) &&
             stage < maxStage)
         {
@@ -1273,14 +1509,12 @@ public class BossRetryTask : BotTask
             if (Ui.Clickable(forth))
             {
                 Logger.Info($"[Boss Retry] Climbing back from stage {stage} to your highest stage {maxStage} before the boss.");
+                BeginStepping();
                 yield return StepStages(forth, stage, maxStage, true, _ => { });
-                if (PlayerStats.TryGetCurrentStage(out var climbed))
-                {
-                    stage = climbed;
-                }
-
-                var fightUp = false;
-                yield return Ui.WaitUntil(() => Ui.Clickable(FindFightButton()), value => fightUp = value, 3f);
+                _stepping = false;
+                climbed = true;
+                if (PlayerStats.TryGetCurrentStage(out var after)) stage = after;
+                yield return Ui.WaitUntil(() => FightUp(false), _ => { }, 3f);
                 if (stage < maxStage)
                     Logger.Warning($"[Boss Retry] Could only climb back to stage {stage} of {maxStage}; trying the boss from there.");
             }
@@ -1291,16 +1525,70 @@ public class BossRetryTask : BotTask
         if (stageKnown && PlayerStats.TryGetMaxStage(out var maxNow) && stage >= maxNow) _fellBack = false;
 
         var fight = FindFightButton();
+        if (!Ui.Clickable(fight) && BotScreenHidesFight(fight))
+        {
+            // Guild tasks keep the Guild screen open for the next Guild task, and Boss Retry, due every minute, often
+            // runs before the idle cleanup closes it (issue #12 follow-up: "button hidden, open menus: TownGuild"
+            // right after Arcane Crystal). It is the bot's screen, not the player's, so close it and look again.
+            yield return Watchdog.ForceClearAll("before Boss Retry");
+            fight = FindFightButton();
+        }
+
         if (!Ui.Clickable(fight))
         {
+            // A fight already on, the bot's or the game's own, is followed by the watch and logged when it ends.
+            if (BossFightRunning(out _, out _))
+            {
+                _covered.Report(true, Time.unscaledTime);
+                yield break;
+            }
+
+            // The game shows "Boss" only while it farms after a lost fight. While it still clears a stage's waves it
+            // fights the boss itself afterwards (issue #12: right after a climb back, before that fight).
+            var hidden = fight == null || !fight.gameObject.activeInHierarchy;
+            var open = string.Join(", ", Ui.VisibleChildren(P.Menus).Select(c => c.name));
+            var progressing = PlayerStats.TryGetCurrentWave(out _, out var farming) && !farming;
+            if (stageKnown && hidden && (open.Length == 0 || progressing))
+            {
+                _covered.Report(true, Time.unscaledTime);
+                if (_waitingWavesLoggedStage != stage)
+                {
+                    _waitingWavesLoggedStage = stage;
+                    var line = $"[Boss Retry] Stage {stage}: the waves are still being cleared, so there is no Boss " +
+                               "button; the game fights the boss itself after them and its result will be logged.";
+                    if (climbed)
+                    {
+                        _climbedToStage = stage;
+                        Logger.Info(line);
+                    }
+                    else Logger.Debug(line);
+                }
+
+                yield break;
+            }
+
+            // A full screen hides the side bar's Boss button. That screen is usually one a task left for the
+            // watchdog to close a moment later, or one the player has open (both warned before, a false alarm), so
+            // only a screen that keeps covering the button for minutes is worth a warning.
+            if (hidden && open.Length > 0)
+            {
+                var at = Time.unscaledTime;
+                var minutes = (int)(_covered.StuckSeconds(at) / 60);
+                if (_covered.Report(false, at) == MenuButtonWatch.Outcome.Stuck)
+                    Logger.Warning($"[Boss Retry] No boss try for {minutes} minutes: {open} stays open over the " +
+                                   "Boss button. Close it and the tries carry on.");
+                else
+                    Logger.Debug($"[Boss Retry] The Boss button is behind {open}; trying again next time.");
+                yield break;
+            }
+
             // Silent before: with a menu open the button may be hidden or disabled, and nothing said so (issue #10).
+            _covered.Report(true, Time.unscaledTime);
             if (!_fightMissingLogged)
             {
                 _fightMissingLogged = true;
-                var button = fight;
-                var open = string.Join(", ", Ui.VisibleChildren(P.Menus).Select(c => c.name));
                 Logger.Warning("[Boss Retry] The Boss button is not available, so no try was made " +
-                               $"(button {(button == null ? "missing" : button.gameObject.activeInHierarchy ? "visible but disabled" : "hidden")}, " +
+                               $"(button {(fight == null ? "missing" : fight.gameObject.activeInHierarchy ? "visible but disabled" : "hidden")}, " +
                                $"open menus: {(open.Length == 0 ? "none" : open)}). Attach your log to a GitHub issue if this repeats.");
             }
 
@@ -1308,6 +1596,8 @@ public class BossRetryTask : BotTask
         }
 
         _fightMissingLogged = false;
+        _covered.Report(true, Time.unscaledTime);
+        _waitingWavesLoggedStage = 0;
         if (!_movedFightLogged && fight != Ui.Find(Fight))
         {
             _movedFightLogged = true;
@@ -1316,137 +1606,39 @@ public class BossRetryTask : BotTask
 
         if (!stageKnown)
             Logger.Warning("[Boss Retry] Stage data unavailable; this retry will not count toward prestige.");
-
-        var waveTimedOut = stageKnown && _waveTimeout.IsTimedOut(stage, now, _fallbackMinutes.Value);
-        var reason = stageKnown
-            ? StageFallbackPolicy.Decide(_fallback.Value, stage, _lastAttemptStage, true, waveTimedOut,
-                _triedBossSinceFallback)
-            : StageFallbackReason.None;
-        if (reason != StageFallbackReason.None)
+        else
         {
-            var target = StageFallbackPolicy.Target(stage, _fallbackStages.Value, reason);
-            Logger.Info(reason == StageFallbackReason.LostBoss
-                ? $"[Boss Retry] Lost the boss at stage {stage}; falling back to stage {target}."
-                : $"[Boss Retry] Wave at stage {stage} was not cleared within {_fallbackMinutes.Value} minutes; " +
-                  $"falling back one stage to {target}.");
-            var reached = stage;
-            yield return FallBack(stage, target, value => reached = value);
-            _lastAttemptStage = 0;
-            if (reached < stage)
-            {
-                _waveTimeout.Reset();
-                _triedBossSinceFallback = false;
-                _fellBack = true;
-                Logger.Info($"[Boss Retry] Now farming stage {reached}; next try in {Math.Max(1, _minutes.Value)} minute(s).");
-                yield break;
-            }
+            // Watched before the click, so a fight that starts and ends quickly is still seen.
+            _lastAttemptStage = stage;
+            _watch.Pressed(stage, BossAttemptTracker.RecordAttempt(stage), DateTime.Now);
         }
 
         yield return Ui.Click(fight, 1f, stageKnown ? $"fight boss at stage {stage}" : "fight boss (stage unavailable)");
-        if (stageKnown)
-        {
-            _lastAttemptStage = stage;
-            _triedBossSinceFallback = true;
-            var attempts = BossAttemptTracker.RecordAttempt(stage);
-            yield return AwaitResult(stage, attempts);
-        }
-    }
-
-    private static bool TryReadEnemyHealthBars(out Dictionary<int, float> healthBars)
-    {
-        healthBars = new Dictionary<int, float>();
-        var enemies = Ui.Find(EnemyRoot);
-        if (enemies == null) return false;
-
-        for (var i = 0; i < enemies.childCount; i++)
-        {
-            var fill = enemies.GetChild(i).Find(EnemyHealthFill);
-            if (fill == null || !fill.gameObject.activeInHierarchy) continue;
-            if (!fill.TryGetComponent(out Image image) || !image.enabled || image.type != Image.Type.Filled)
-                return false;
-
-            var health = image.fillAmount;
-            if (float.IsNaN(health) || float.IsInfinity(health) || health < 0f || health > 1f) return false;
-            healthBars[i] = health;
-        }
-
-        return true;
     }
 
     /// <summary>
-    ///     Waits for the fight a press started and logs whether the boss was beaten, with the attempt number, whether
-    ///     Stage Fallback is on or off. The "Boss" button must first go down (the fight started) before its coming
-    ///     back up at the same stage counts as a loss; otherwise a button that had not reacted yet would read as
-    ///     a lost boss. A result not seen within the wait is logged at the next try.
+    ///     The Boss button is hidden behind a screen the bot left open (a task's hub, kept for the next task), with the
+    ///     player not using the game and no fight on. The Upgrades panel moves the button instead of hiding it.
     /// </summary>
-    private IEnumerator AwaitResult(int stage, int attempt)
-    {
-        _pendingStage = stage;
-        _pendingAttempt = attempt;
-        var budget = BossResultPolicy.WaitSeconds(BotSettings.MaxTaskRuntime);
-        var start = Time.unscaledTime;
-        var fightStarted = false;
-        yield return Ui.WaitUntil(() => !Ui.Clickable(FindFightButton()) || StageAbove(stage),
-            value => fightStarted = value, Math.Min(3f, budget));
-
-        var result = BossResult.Pending;
-        if (fightStarted)
-        {
-            var left = Math.Max(0f, budget - (Time.unscaledTime - start));
-            yield return Ui.WaitUntil(() =>
-            {
-                var known = PlayerStats.TryGetCurrentStage(out var now);
-                result = BossResultPolicy.Decide(stage, known, now, Ui.Clickable(FindFightButton()));
-                return result != BossResult.Pending;
-            }, _ => { }, left);
-        }
-
-        if (result != BossResult.Pending)
-        {
-            PlayerStats.TryGetCurrentStage(out var after);
-            LogResult(result, after);
-            yield break;
-        }
-
-        Logger.Info($"[Boss Retry] Attempt {attempt} at stage {stage}: " +
-                    (fightStarted
-                        ? $"the fight is still running after {budget:0} s"
-                        : "the Boss button did not change after the press") +
-                    "; the result will be logged at the next try.");
-    }
-
-    private static bool StageAbove(int stage) => PlayerStats.TryGetCurrentStage(out var now) && now > stage;
-
-    private void LogResult(BossResult result, int stageNow)
-    {
-        var head = $"[Boss Retry] Attempt {_pendingAttempt} at stage {_pendingStage}: ";
-        switch (result)
-        {
-            case BossResult.Beaten:
-                Logger.Info(head + $"boss beaten (now at stage {stageNow}).");
-                break;
-            case BossResult.NotBeaten:
-                Logger.Info(head + "boss not beaten.");
-                break;
-            default:
-                Logger.Info(head + $"result unknown; the stage is now {stageNow}.");
-                break;
-        }
-
-        _pendingStage = 0;
-        _pendingAttempt = 0;
-    }
+    private static bool BotScreenHidesFight(Transform fight)
+        => (fight == null || !fight.gameObject.activeInHierarchy) &&
+           Ui.VisibleChildren(P.Menus).Any() &&
+           !BotManager.PlayerScreenOpen && !BotManager.PlayerBusy &&
+           !BotActions.AutoUpgrade.OwnsMenu &&
+           !BossFightRunning(out _, out _);
 
     /// <summary>
     ///     The "Boss" button. It normally sits in the right side bar, but with the Upgrades panel open the game moves
-    ///     it to the middle of the screen under another parent (issue #12: "button missing, open menus: Upgrades").
-    ///     So: the usual path first, then any button named like it on the battle screen or the menu canvas.
+    ///     it to the top bar (issue #12: "button missing, open menus: Upgrades"). So: those two paths first, then any
+    ///     button named like it on the battle screen or the menu canvas.
     /// </summary>
     private static Transform FindFightButton()
     {
         var usual = Ui.Find(Fight);
         if (Ui.Clickable(usual)) return usual;
-        Transform hidden = usual;
+        var top = Ui.Find(FightTop);
+        if (Ui.Clickable(top)) return top;
+        var hidden = usual ?? top;
         foreach (var rootPath in new[] { P.Battle, P.Canvas })
         {
             var root = Ui.Find(rootPath);

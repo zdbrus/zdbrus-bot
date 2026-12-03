@@ -34,12 +34,13 @@ public class MapMissionsTask : BotTask
             "Sort missions by time required. Use 'asc' (shorter first, the guide's advice) or 'desc' (longer first)."
         );
         // 0.7.63: the guide runs short missions first. Move players still on the old default once.
-        if (BotSettings.TryMarkGuideOrderAdopted("map_missions/mission_time_order@aurora-2026-11") &&
-            string.Equals(_timeOrder.Value, "desc", StringComparison.OrdinalIgnoreCase))
+        if (BotSettings.TryMarkGuideOrderAdopted("map_missions/mission_time_order@aurora-2026-11"))
         {
-            _timeOrder.Value = "asc";
+            var changed = string.Equals(_timeOrder.Value, "desc", StringComparison.OrdinalIgnoreCase);
+            if (changed) _timeOrder.Value = "asc";
             category.SaveToFile();
-            Logger.Info("[Settings] Map missions now run shorter missions first (guide order). Change it in F1.");
+            if (changed)
+                Logger.Info("[Settings] Map missions now run shorter missions first (guide order). Change it in F1.");
         }
     }
 

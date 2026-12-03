@@ -205,6 +205,7 @@ public static class BotSettings
         var done = (_guideOrders.Value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
         if (Array.IndexOf(done, key) >= 0) return false;
         _guideOrders.Value = string.Join(";", done.Append(key));
+        _category?.SaveToFile();
         return true;
     }
 }

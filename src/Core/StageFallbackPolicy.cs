@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace Firebot.Core;
 
@@ -12,70 +11,43 @@ public enum StageFallbackReason
 }
 
 /// <summary>
-///     Tracks enemy health bars so a successful wave can reset the fallback timer even when the stage number
-///     stays the same. Pure, so regression tests can drive it without the game.
+///     Times the wave the battle is on, by the game's own wave counter: a new wave or a new stage restarts the
+///     clock. Untimed moments (a boss fight, farming, a stage below your highest) reset it, so only time spent on
+///     one wave at your highest stage counts (issue #12). Pure, so regression tests can drive it without the game.
 /// </summary>
 public sealed class WaveTimeoutTracker
 {
-    private const float HealthIncreaseForNewWave = 0.2f;
-    private const float FullHealthForNewWave = 0.999f;
-    private readonly Dictionary<int, float> _previousHealth = new();
     private int _stage;
+    private int _wave = -1;
     private DateTime _waveStartedAt;
 
     public void Reset()
     {
         _stage = 0;
+        _wave = -1;
         _waveStartedAt = default;
-        _previousHealth.Clear();
     }
 
-    public bool Observe(int stage, IReadOnlyDictionary<int, float> healthBars, DateTime now, int maxMinutes)
+    public bool Observe(int stage, int wave, bool timed, DateTime now, int maxSeconds)
     {
-        if (stage <= 0 || healthBars == null || healthBars.Count == 0)
+        if (!timed || stage <= 0 || wave < 0)
         {
             Reset();
             return false;
         }
 
-        foreach (var health in healthBars.Values)
-        {
-            if (float.IsNaN(health) || float.IsInfinity(health) || health < 0f || health > 1f)
-            {
-                Reset();
-                return false;
-            }
-        }
-
-        var newWave = _waveStartedAt == default || stage != _stage || IsNewWave(healthBars);
-        if (newWave) _waveStartedAt = now;
+        if (_waveStartedAt == default || stage != _stage || wave != _wave) _waveStartedAt = now;
         _stage = stage;
-
-        _previousHealth.Clear();
-        foreach (var health in healthBars)
-            _previousHealth[health.Key] = health.Value;
-
-        return IsTimedOut(stage, now, maxMinutes);
+        _wave = wave;
+        return IsTimedOut(stage, now, maxSeconds);
     }
 
-    public bool IsTimedOut(int stage, DateTime now, int maxMinutes)
-        => stage == _stage && maxMinutes > 0 && _waveStartedAt != default && _waveStartedAt <= now &&
-           now - _waveStartedAt >= TimeSpan.FromMinutes(Math.Min(maxMinutes, StageFallbackPolicy.MinutesMax));
+    public bool IsTimedOut(int stage, DateTime now, int maxSeconds)
+        => stage == _stage && maxSeconds > 0 && _waveStartedAt != default && _waveStartedAt <= now &&
+           now - _waveStartedAt >= TimeSpan.FromSeconds(Math.Min(maxSeconds, StageFallbackPolicy.SecondsMax));
 
-    private bool IsNewWave(IReadOnlyDictionary<int, float> healthBars)
-    {
-        var overlap = false;
-        foreach (var health in healthBars)
-        {
-            if (!_previousHealth.TryGetValue(health.Key, out var previous)) continue;
-            overlap = true;
-            if (health.Value >= previous + HealthIncreaseForNewWave ||
-                health.Value >= FullHealthForNewWave && previous < FullHealthForNewWave)
-                return true;
-        }
-
-        return !overlap;
-    }
+    public static int LegacyMinutesToSeconds(int minutes)
+        => Math.Clamp(minutes, 0, StageFallbackPolicy.SecondsMax / 60) * 60;
 }
 
 /// <summary>Decides when Boss Retry falls back instead of pressing "Boss" again.</summary>
@@ -83,22 +55,26 @@ public static class StageFallbackPolicy
 {
     public const int StagesMin = 1;
     public const int StagesMax = 20;
-    public const int MinutesMax = 240;
+    public const int SecondsMax = 14_400;
 
     /// <summary>
-    ///     A boss is lost when the "Boss" button is back up at the same stage the last press was made at. Timed
-    ///     fallback applies only after the boss has been tried since the previous fallback.
+    ///     A boss is lost when its fight ended with the "Boss" button back up at the same stage. A wave timeout falls
+    ///     back on its own. Nothing happens while a boss fight is still running.
     /// </summary>
-    public static StageFallbackReason Decide(bool enabled, int stage, int lastAttemptStage, bool fightButtonUp,
-        bool waveTimedOut, bool triedBossSinceFallback = true)
+    public static StageFallbackReason Decide(bool enabled, int stage, int lostBossStage, bool fightButtonUp,
+        bool waveTimedOut, bool bossFightRunning = false)
     {
-        if (!enabled || stage <= 1 || !fightButtonUp) return StageFallbackReason.None;
-        if (lastAttemptStage == stage) return StageFallbackReason.LostBoss;
-        // After a fall back the boss must be tried once at the new stage. Without this, a short wave limit could
-        // fall back again before the boss was ever pressed.
-        if (!triedBossSinceFallback) return StageFallbackReason.None;
+        if (!enabled || stage <= 1 || bossFightRunning) return StageFallbackReason.None;
+        if (lostBossStage == stage && fightButtonUp) return StageFallbackReason.LostBoss;
         return waveTimedOut ? StageFallbackReason.TimeAtWave : StageFallbackReason.None;
     }
+
+    /// <summary>
+    ///     Only the waves at your highest stage are timed. A boss fight has its own timer in the game, farming after a
+    ///     lost boss repeats waves on purpose, and with the "Boss" button up the bot is the one that decides.
+    /// </summary>
+    public static bool TimesWave(int stage, int maxStage, bool farming, bool bossFight, bool fightButtonUp)
+        => stage > 0 && maxStage > 0 && stage >= maxStage && !farming && !bossFight && !fightButtonUp;
 
     /// <summary>The stage to step back to: never below stage 1.</summary>
     public static int Target(int stage, int stages)
@@ -138,11 +114,81 @@ public static class BossResultPolicy
         if (stage < pressedStage) return BossResult.Unknown;
         return fightButtonUp ? BossResult.NotBeaten : BossResult.Pending;
     }
+}
+
+/// <summary>
+///     Follows one boss fight from start to end, whether the bot pressed "Boss" or the game started the fight itself
+///     after clearing the waves (issue #12: the first fight after a climb back was never logged). Pure, so the
+///     regression tests can drive it without the game.
+/// </summary>
+public sealed class BossFightWatch
+{
+    /// <summary>A press that starts no fight within this time did nothing.</summary>
+    public const int StartSeconds = 5;
+
+    /// <summary>The game's boss timer is about a minute; a fight not over in this time is given up on.</summary>
+    public const int GiveUpSeconds = 180;
+
+    private DateTime _since;
+
+    public int Stage { get; private set; }
+
+    /// <summary>The bot's attempt number, or 0 for a fight the game started itself.</summary>
+    public int Attempt { get; private set; }
+
+    public bool Started { get; private set; }
+    public bool Active => Stage > 0;
+
+    public void Pressed(int stage, int attempt, DateTime now)
+    {
+        Stage = stage;
+        Attempt = attempt;
+        Started = false;
+        _since = now;
+    }
+
+    public void FightSeen(int stage, DateTime now)
+    {
+        Stage = stage;
+        Attempt = 0;
+        Started = true;
+        _since = now;
+    }
+
+    public void Clear()
+    {
+        Stage = 0;
+        Attempt = 0;
+        Started = false;
+        _since = default;
+    }
 
     /// <summary>
-    ///     How long a press may wait for its result inside one run, kept well inside Max Task Runtime so the wait can
-    ///     never time the task out. A result not seen in that time is logged at the next try.
+    ///     A press counts as started once a boss fight shows or the stage moves; before that, the "Boss" button
+    ///     still being up is not a lost boss. Once the fight is over the result follows
+    ///     <see cref="BossResultPolicy.Decide" />. <paramref name="gaveUp" /> says the watch should be dropped.
     /// </summary>
-    public static float WaitSeconds(float maxTaskRuntime)
-        => Math.Clamp(maxTaskRuntime / 2f - 3f, 0f, 30f);
+    public BossResult Observe(bool stageKnown, int stage, bool bossFight, bool fightButtonUp, DateTime now,
+        out bool gaveUp)
+    {
+        gaveUp = false;
+        if (!Active) return BossResult.Pending;
+        if (!Started)
+        {
+            if (bossFight || stageKnown && stage > 0 && stage != Stage)
+            {
+                Started = true;
+                _since = now;
+            }
+            else
+            {
+                gaveUp = now - _since >= TimeSpan.FromSeconds(StartSeconds);
+                return BossResult.Pending;
+            }
+        }
+
+        var result = bossFight ? BossResult.Pending : BossResultPolicy.Decide(Stage, stageKnown, stage, fightButtonUp);
+        if (result == BossResult.Pending) gaveUp = now - _since >= TimeSpan.FromSeconds(GiveUpSeconds);
+        return result;
+    }
 }

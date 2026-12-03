@@ -94,7 +94,7 @@ internal static class ConfigRegistry
         ["auto_upgrade/every_seconds"] = new NumberRange(1f, 600f, true),
         ["boss_retry/every_minutes"] = new NumberRange(1f, 60f, true),
         ["boss_retry/fallback_stages"] = new NumberRange(1f, 20f, true),
-        ["boss_retry/fallback_minutes"] = new NumberRange(0f, 240f, true)
+        ["boss_retry/fallback_seconds"] = new NumberRange(0f, 14400f, true)
     };
 
     /// <summary>
@@ -506,9 +506,9 @@ internal static class ConfigRegistry
             "How many stages to step back. Each step must lower the stage you are on, or it stops.\n" +
             "Allowed range: 1 to 20. Default: 3.",
 
-        ["boss_retry/fallback_minutes"] =
-            "Fall back one stage if enemy health bars show that a wave did not clear in time.\n" +
-            "0 = only after a lost boss. Allowed range: 0 to 240 minutes.",
+        ["boss_retry/fallback_seconds"] =
+            "Fall back one stage if a wave at your highest stage is not cleared in time.\n" +
+            "Boss fights and farming are not timed. 0 = only after a lost boss. Allowed range: 0 to 14400 seconds.",
 
         ["temple_prestige/check_minutes"] =
             "How often the bot reads the stage to decide on a prestige.\n" +

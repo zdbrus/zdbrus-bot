@@ -57,7 +57,6 @@ internal static class AutomationTests
         typeof(AutoUpgrade).GetField("_isInitialized", PrivateStatic).SetValue(null, false);
         AutoUpgrade.Initialize();
         Check(Entry<bool>("auto_upgrade", "enabled").Value, "Opt-out lost a saved on choice.");
-
         Boot(true);
         Check(BotSettings.AutoStart && Entry<bool>("auto_upgrade", "enabled").Value &&
               Entry<bool>("auto_skill", "enabled").Value, "Launch opt-in did not enable the main automations.");
@@ -80,6 +79,18 @@ internal static class AutomationTests
         var nextLaunch = new LaunchTask();
         nextLaunch.InitializeConfig("test.cfg");
         Check(nextLaunch.IsEnabled, "The next launch did not restore an enabled task.");
+    }
+
+    public static void GuideOrderMarkerPersists()
+    {
+        Boot(false);
+        var category = BotSettings.Category;
+        var savesBefore = category.SaveCalls;
+        const string key = "regression/guide-order-marker";
+        Check(BotSettings.TryMarkGuideOrderAdopted(key), "A new guide-order marker was not recorded.");
+        Check(category.SaveCalls == savesBefore + 1, "The guide-order marker was not saved to its owning category.");
+        Check(!BotSettings.TryMarkGuideOrderAdopted(key) && category.SaveCalls == savesBefore + 1,
+            "An existing guide-order marker was saved or adopted again.");
     }
 
     public static void StatusTaskToggle()

@@ -1,5 +1,20 @@
 ﻿# Changelog
 
+## 0.7.88 (2026-12-03)
+- **Scarab spins one token at a time.** It no longer relies on the game's Auto toggle; every x1 spin passes the native token guard and must show the exact token decrease before the next spin.
+- **Chaos Rift remembers the guardian-upgrade bubble before opening the rift.** The rift screen can hide it, which made the task skip holy damage upgrades; it now uses the saved state before Forbidden Knowledge and the boss hit.
+- **Exotic Merchant closes Town** after its work, including when the merchant screen fails to open.
+- **Map Missions keeps your selected order across restarts.** The one-time guide-order migration now saves its marker in the settings file that owns it.
+- **Liberation closes reward popups after wins and cleans up its screens after an unresolved battle**, instead of leaving the map open.
+- **Stage Fallback now uses Max Seconds Per Wave** (60-second default). Existing minute settings are converted to seconds once, preserving the configured duration.
+- **Max Seconds Per Wave works again (issue #12).** It read the enemy health bars, which could not be read in the game ("Enemy health bars could not be read"), so the timer never ran. It now follows the game's own wave counter: every cleared wave starts a fresh timer, and only a wave at your highest stage is timed. Boss fights, farming after a lost boss and lower stages are not.
+- **Every boss fight is logged when it ends (issue #12).** The bot follows each fight to its end instead of giving up after a few seconds ("the fight is still running after 16 s"), so the result is logged right away. Boss fights the game starts by itself after clearing a stage's waves are followed too, including the first fight after a climb back, which before went unlogged. A boss the game lost on its own at your highest stage now makes Stage Fallback step back like a lost try of the bot.
+- **Stage changes are logged** while Stage Fallback is on ("[Stage] 250 -> 251", at most one line every 10 seconds; in the debug log otherwise).
+- **Tavern, Scarab and Pharaoh's Vault close Town when done (issue #12)**, so Town no longer stays open after them.
+- **The bot warns when the game's own menu buttons get stuck.** On Dec 2 the game's Town, Map and Guild buttons stopped working for two hours while the game kept running, so almost every task quietly did nothing until the game was restarted. If these buttons stay unusable for 10 minutes, the log now says so once, with the reason (hidden, greyed out or not opening), and again when they work again. Restarting the game fixed it before.
+- **No more "Nothing bought: the upgrades menu did not open" right after starting the game.** The Upgrades button is not there yet while the game loads; AutoUpgrade now tries again quietly. If the button stays unusable (or ignores its clicks, as on Dec 2) for 10 minutes, one warning says so instead of a repeat every 11 minutes.
+- **Boss Retry no longer skips a try behind a screen the bot left open.** Guild tasks keep the Guild screen open for the next Guild task, so Boss Retry (every minute) sometimes found its button covered and warned "button hidden, open menus: TownGuild" right after Arcane Crystal. It now closes the bot's own leftover screen first and presses Boss. Your own screens are never closed: behind a menu you are using (for example the Library) it waits quietly, and warns only if the button stays covered for 10 minutes.
+
 ## 0.7.87 (2026-12-02)
 - **Steam no longer stays on "Stopping" after you close the game.** Steam tags the game with its ID, and everything the game starts inherited that tag: the browser opened by F4 (planner) or the Releases button, anything that browser opened later, and the bot's update helpers. Steam counted all of them as Firestone, so it kept showing the game as running or "Stopping" after it had closed, and pressing Stop could also end the update helper. The bot now opens those links and starts its helpers without the tag. If Steam is stuck right now, close any browser that was opened from the game and restart Steam once.
 

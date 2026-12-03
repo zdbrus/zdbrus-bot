@@ -32,6 +32,35 @@ internal static class IssueEightTests
         }
     }
 
+    public static void MenuButtonsStuck()
+    {
+        var watch = new MenuButtonWatch();
+        Check(watch.Report(false, 0) == MenuButtonWatch.Outcome.None &&
+              watch.Report(false, 300) == MenuButtonWatch.Outcome.None &&
+              watch.Report(false, 599) == MenuButtonWatch.Outcome.None,
+            "Three misses inside ten minutes must not warn (a slow load is not a locked game).");
+        Check(watch.Report(false, 600) == MenuButtonWatch.Outcome.Stuck,
+            "Misses spanning ten minutes must warn that the buttons are stuck.");
+        Check(watch.Report(false, 1200) == MenuButtonWatch.Outcome.None,
+            "The stuck warning is said once per episode, not on every miss.");
+        Check(watch.Report(true, 1300) == MenuButtonWatch.Outcome.Recovered && watch.Misses == 0,
+            "The first click that gets through after the warning says the buttons work again.");
+
+        var flaky = new MenuButtonWatch();
+        flaky.Report(false, 0);
+        flaky.Report(false, 100);
+        flaky.Report(true, 200);
+        Check(flaky.Report(false, 700) == MenuButtonWatch.Outcome.None &&
+              flaky.Report(true, 800) == MenuButtonWatch.Outcome.None,
+            "A click that gets through starts the count again, and recovery is only said after a warning.");
+
+        var slow = new MenuButtonWatch();
+        Check(slow.Report(false, 0) == MenuButtonWatch.Outcome.None &&
+              slow.Report(false, 900) == MenuButtonWatch.Outcome.None &&
+              slow.Report(false, 901) == MenuButtonWatch.Outcome.Stuck,
+            "Two misses far apart are not enough; the third one is.");
+    }
+
     public static void StageFallbackDecisions()
     {
         Check(StageFallbackPolicy.Decide(false, 200, 200, true, true) == StageFallbackReason.None,
@@ -40,11 +69,13 @@ internal static class IssueEightTests
             "A boss lost at the same stage did not trigger the fallback.");
         Check(StageFallbackPolicy.Decide(true, 200, 0, true, false) == StageFallbackReason.None,
             "A first try at a stage fell back without a lost boss.");
-        Check(StageFallbackPolicy.Decide(true, 200, 0, true, true) == StageFallbackReason.TimeAtWave,
+        Check(StageFallbackPolicy.Decide(true, 200, 0, false, true) == StageFallbackReason.TimeAtWave,
             "A wave timeout did not trigger the fallback.");
-        Check(StageFallbackPolicy.Decide(true, 200, 0, true, true, false) == StageFallbackReason.None,
-            "Stage Fallback fell back again before the boss was tried at the new stage.");
-        Check(StageFallbackPolicy.Decide(true, 200, 200, false, true) == StageFallbackReason.None,
+        Check(StageFallbackPolicy.Decide(true, 200, 200, false, false) == StageFallbackReason.None,
+            "A lost boss fell back before the Boss button was back up.");
+        Check(StageFallbackPolicy.Decide(true, 200, 199, true, false) == StageFallbackReason.None,
+            "A boss lost at another stage made this stage fall back.");
+        Check(StageFallbackPolicy.Decide(true, 200, 200, true, true, true) == StageFallbackReason.None,
             "The fallback acted while a boss fight was still running.");
         Check(StageFallbackPolicy.Decide(true, 1, 1, true, true) == StageFallbackReason.None,
             "The fallback tried to go below stage 1.");
@@ -54,51 +85,62 @@ internal static class IssueEightTests
         Check(StageFallbackPolicy.Target(200, 3, StageFallbackReason.TimeAtWave) == 199 &&
               StageFallbackPolicy.Target(200, 3, StageFallbackReason.LostBoss) == 197,
             "A wave timeout did not step back one stage or a lost boss changed its configured distance.");
+        Check(StageFallbackPolicy.TimesWave(200, 200, false, false, false),
+            "A wave at the highest stage was not timed.");
+        Check(!StageFallbackPolicy.TimesWave(199, 200, false, false, false),
+            "A wave below the highest stage was timed.");
+        Check(!StageFallbackPolicy.TimesWave(200, 200, true, false, false),
+            "Farming after a lost boss was timed as a stuck wave.");
+        Check(!StageFallbackPolicy.TimesWave(200, 200, false, true, false),
+            "A boss fight was timed as a stuck wave.");
+        Check(!StageFallbackPolicy.TimesWave(200, 200, false, false, true),
+            "Waiting with the Boss button up was timed as a stuck wave.");
+        Check(!StageFallbackPolicy.TimesWave(0, 200, false, false, false) &&
+              !StageFallbackPolicy.TimesWave(200, 0, false, false, false),
+            "A wave was timed without a readable stage.");
     }
 
     public static void WaveTimeouts()
     {
         var now = new DateTime(2026, 11, 25, 12, 0, 0);
         var tracker = new WaveTimeoutTracker();
-        var wave = new Dictionary<int, float> { [1] = 1f, [2] = 0.8f };
-        Check(!tracker.Observe(200, wave, now, 1), "A new wave timed out immediately.");
-
-        wave[1] = 0.6f;
-        wave[2] = 0.3f;
-        Check(!tracker.Observe(200, wave, now.AddSeconds(59), 1),
+        Check(!tracker.Observe(200, 3, true, now, 1), "A new wave timed out immediately.");
+        Check(!tracker.Observe(200, 3, true, now.AddSeconds(59), 60),
             "A wave timed out before its clear deadline.");
-        Check(tracker.Observe(200, wave, now.AddMinutes(1), 1),
+        Check(tracker.Observe(200, 3, true, now.AddSeconds(60), 60) && tracker.IsTimedOut(200, now.AddSeconds(60), 60),
             "An uncleared wave did not time out at its deadline.");
-        Check(!tracker.Observe(200, wave, now.AddMinutes(2), 0),
-            "A zero-minute limit still timed out.");
+        Check(!tracker.Observe(200, 3, true, now.AddMinutes(2), 0),
+            "A zero-second limit still timed out.");
 
         tracker.Reset();
-        wave = new Dictionary<int, float> { [1] = 0.6f, [2] = 1f };
-        Check(!tracker.Observe(200, wave, now, 1), "The reset-wave fixture timed out immediately.");
-        wave.Remove(1);
-        wave[2] = 0.7f;
-        Check(!tracker.Observe(200, wave, now.AddSeconds(30), 1),
-            "One enemy clearing reset the timer while another in the same wave remained.");
-        wave[2] = 1f;
-        Check(!tracker.Observe(200, wave, now.AddSeconds(40), 1),
-            "An HP bar reset did not restart the wave timer.");
-        wave[1] = 0.5f;
-        Check(!tracker.Observe(200, wave, now.AddSeconds(99), 1),
-            "The reset wave timed out before its new deadline.");
-        Check(tracker.Observe(200, wave, now.AddSeconds(100), 1),
-            "The reset wave did not time out at its new deadline.");
+        Check(!tracker.Observe(200, 3, true, now, 60), "The next-wave fixture timed out immediately.");
+        Check(!tracker.Observe(200, 4, true, now.AddSeconds(50), 60),
+            "A new wave did not restart the timer.");
+        Check(!tracker.Observe(200, 4, true, now.AddSeconds(109), 60),
+            "The next wave timed out before its own deadline.");
+        Check(tracker.Observe(200, 4, true, now.AddSeconds(110), 60),
+            "The next wave did not time out at its own deadline.");
 
         tracker.Reset();
-        Check(!tracker.Observe(200, new Dictionary<int, float> { [1] = 1f }, now, 1),
-            "A new wave timed out immediately.");
-        Check(!tracker.Observe(200, new Dictionary<int, float>(), now.AddSeconds(30), 1),
-            "An empty health-bar sample was treated as a timeout.");
-        Check(!tracker.Observe(200, new Dictionary<int, float> { [2] = 1f }, now.AddSeconds(40), 1),
-            "A wave after cleared bars inherited the previous wave timer.");
-        Check(!tracker.Observe(201, new Dictionary<int, float> { [2] = 0.8f }, now.AddSeconds(70), 1),
+        Check(!tracker.Observe(200, 3, true, now, 60), "The stage fixture timed out immediately.");
+        Check(!tracker.Observe(201, 3, true, now.AddSeconds(50), 60),
             "A stage change did not start a fresh wave timer.");
-        Check(!tracker.Observe(201, new Dictionary<int, float> { [2] = float.NaN }, now.AddMinutes(3), 1),
-            "An invalid health reading kept the timed fallback active.");
+        Check(!tracker.Observe(201, 3, true, now.AddSeconds(100), 60) && !tracker.IsTimedOut(200, now.AddSeconds(100), 60),
+            "The new stage inherited the previous stage's timer.");
+
+        tracker.Reset();
+        Check(!tracker.Observe(200, 3, true, now, 60), "The pause fixture timed out immediately.");
+        Check(!tracker.Observe(200, 3, false, now.AddSeconds(50), 60),
+            "An untimed moment (boss fight, farming) was timed.");
+        Check(!tracker.Observe(200, 3, true, now.AddSeconds(70), 60),
+            "Time before an untimed moment still counted.");
+        Check(!tracker.Observe(200, -1, true, now.AddSeconds(200), 60),
+            "An unreadable wave kept the timer running.");
+
+        Check(WaveTimeoutTracker.LegacyMinutesToSeconds(1) == 60 &&
+              WaveTimeoutTracker.LegacyMinutesToSeconds(30) == 1800 &&
+              WaveTimeoutTracker.LegacyMinutesToSeconds(999) == StageFallbackPolicy.SecondsMax,
+            "The old minutes setting was not safely converted to seconds.");
     }
 
     public static void BossResults()
@@ -117,11 +159,48 @@ internal static class IssueEightTests
             "A stage below the pressed one (a prestige) was read as won or lost.");
         Check(BossResultPolicy.Decide(0, true, 200, true) == BossResult.Pending,
             "A result was given with no press recorded.");
-        Check(BossResultPolicy.WaitSeconds(120f) == 30f && BossResultPolicy.WaitSeconds(10f) == 2f &&
-              BossResultPolicy.WaitSeconds(3600f) == 30f && BossResultPolicy.WaitSeconds(4f) == 0f,
-            "The result wait does not stay inside Max Task Runtime.");
     }
 
+    public static void BossFightsAreFollowedToTheEnd()
+    {
+        var now = new DateTime(2026, 11, 25, 12, 0, 0);
+        var watch = new BossFightWatch();
+        watch.Pressed(200, 2, now);
+        Check(watch.Observe(true, 200, false, true, now.AddSeconds(1), out var gaveUp) == BossResult.Pending && !gaveUp,
+            "A Boss button not yet gone after the press was read as a lost boss.");
+        Check(watch.Observe(true, 200, true, false, now.AddSeconds(2), out _) == BossResult.Pending && watch.Started,
+            "A boss fight after the press was not seen.");
+        Check(watch.Observe(true, 200, true, true, now.AddSeconds(60), out gaveUp) == BossResult.Pending && !gaveUp,
+            "A boss fight still running was given a result.");
+        Check(watch.Observe(true, 200, false, true, now.AddSeconds(62), out _) == BossResult.NotBeaten && watch.Attempt == 2,
+            "The Boss button back up after the fight was not read as a lost boss.");
+
+        watch.Pressed(200, 3, now);
+        Check(watch.Observe(true, 201, false, false, now.AddSeconds(1), out _) == BossResult.Beaten,
+            "A quick win, seen only as the next stage, was not read as beaten.");
+
+        watch.Clear();
+        Check(!watch.Active && watch.Observe(true, 200, true, true, now, out _) == BossResult.Pending,
+            "An idle watch gave a result.");
+        watch.FightSeen(205, now);
+        Check(watch.Active && watch.Started && watch.Attempt == 0,
+            "A boss fight the game started itself was not followed.");
+        Check(watch.Observe(true, 205, false, true, now.AddSeconds(40), out _) == BossResult.NotBeaten,
+            "A boss the game lost on its own was not read as lost.");
+
+        watch.Pressed(200, 1, now);
+        Check(watch.Observe(true, 200, false, true, now.AddSeconds(BossFightWatch.StartSeconds), out gaveUp) ==
+              BossResult.Pending && gaveUp,
+            "A press that started no fight was not given up on.");
+
+        watch.FightSeen(200, now);
+        Check(watch.Observe(true, 200, false, false, now.AddSeconds(BossFightWatch.GiveUpSeconds - 1), out gaveUp) ==
+              BossResult.Pending && !gaveUp,
+            "A fight was given up on before its time.");
+        Check(watch.Observe(true, 200, true, false, now.AddSeconds(BossFightWatch.GiveUpSeconds), out gaveUp) ==
+              BossResult.Pending && gaveUp,
+            "A fight with no end was never given up on.");
+    }
     public static void PickaxesWaitForThreshold()
     {
         var now = new DateTime(2026, 11, 25, 12, 0, 0);

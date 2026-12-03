@@ -141,8 +141,8 @@ is left untouched. After a confirmed reset, it waits briefly for the completion 
 **Start now** when available.
 
 Scarab uses Noble's tokens by default. Enable **Use Pharaoh's Tokens** in its task settings to allow
-those tokens too. It uses the game's **Auto** mode at x1, checks each native spin against those
-permissions, verifies token use, and never buys tokens or spends gems.
+those tokens too. It presses one x1 spin at a time, checks each native spin against those permissions,
+verifies token use before continuing, and never buys tokens or spends gems.
 
 Under **F1 > Guild > Awaken Heroes**, choose **Awaken Amount**: x1, x2, x5, x10 or x20 (default x1).
 Awakening uses **Auto** until another selected batch is unaffordable; it does not drop to a smaller
@@ -164,26 +164,31 @@ After you click, type, scroll or move the mouse, the bot waits **Wait For Player
 20 by default, 5 to 120) before it opens or closes anything, on any screen. A screen you opened yourself
 is left alone three times as long (the guild or town screen a task leaves open does not count: it is closed after a short pause).
 AutoUpgrade and the idle cleanup wait too, and checks that can be done
-without a menu (Temple Prestige) no longer close your screen. Boss Retry only presses Boss, so it never waits.
+without a menu (Temple Prestige) no longer close your screen. Boss Retry only presses Boss, so it never waits; it
+closes only the guild or town screen a task left open over the Boss button, never yours.
 F2 RUN still goes right away.
 
 ### Boss results in the log
 
-After every press of Boss, Boss Retry waits for the fight and logs the result with the attempt number, for
-example `Attempt 3 at stage 250: boss beaten.` or `Attempt 4 at stage 251: boss not beaten.`. This works with
-Stage Fallback on or off. If the fight is still running after the wait (up to 30 seconds, and never more than
-half of **Max Task Runtime**), the result is logged at the next try.
+After every press of Boss, Boss Retry follows the fight to its end and logs the result with the attempt
+number, for example `Attempt 3 at stage 250: boss beaten (now at stage 251).` or
+`Attempt 4 at stage 251: boss not beaten.`. This works with Stage Fallback on or off. Boss fights the game
+starts by itself after clearing a stage's waves are followed too: a lost one is logged as
+`The game's own boss fight at stage 251: boss not beaten.`. With Stage Fallback on, every stage change is
+logged as well (`[Stage] 250 -> 251`, merged into one line at most every 10 seconds).
 
 ### Stage Fallback
 
 Under **F1 > Boss Retry**, turn on **Stage Fallback** (off by default). After a lost boss, the bot steps back
-**Stages To Fall Back** stages (3 by default, 1 to 20). If a wave is not cleared within **Max Minutes Per Wave**
-(1 minute by default; 0 disables timed fallback), it steps back exactly one stage. Clearing or resetting the
-enemy health bars starts a fresh timer, so successful waves do not accumulate time against a stage. If the
-enemy health bars cannot be read, timed fallback pauses safely; lost-boss fallback still works. The next try
-comes after **Minutes Between Tries**. Every step must lower the live stage read from the game, or fallback
-stops and the bot presses Boss as before. If the battle screen's previous-stage control is not recognised,
-the log says so once; press F9 on the battle screen and attach the screen map to a GitHub issue.
+**Stages To Fall Back** stages (3 by default, 1 to 20); this includes a boss the game lost by itself at your
+highest stage. If a wave at your highest stage is not cleared within **Max Seconds Per Wave** (60 seconds by
+default; 0 disables timed fallback), it steps back exactly one stage. The timer follows the game's own wave
+counter, so every cleared wave starts a fresh timer; boss fights, farming after a lost boss and lower stages
+are not timed. If the wave cannot be read, timed fallback pauses and the log says so once; lost-boss fallback
+still works. The next try comes after **Minutes Between Tries**. Every step must lower the live stage read
+from the game, or fallback stops and the bot presses Boss as before. If the battle screen's previous-stage
+control is not recognised, the log says so once; press F9 on the battle screen and attach the screen map to a
+GitHub issue.
 
 Priority chips show their order as numbers. Tap an item to remove it and tap it again to add it at the
 end. Firestone Research, Personal Tree, Meteorite Research, Forbidden Knowledge, Talents, Oracle

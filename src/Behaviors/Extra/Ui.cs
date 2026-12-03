@@ -63,6 +63,29 @@ internal static class Ui
         return t.TryGetComponent(out Button b) && b.enabled && b.interactable;
     }
 
+    /// <summary>Why <see cref="Clickable(Transform)" /> says no, for the log; null when it is clickable.</summary>
+    public static string WhyNotClickable(Transform t)
+    {
+        try
+        {
+            if (t == null) return "not found";
+            if (!t.gameObject.activeInHierarchy)
+            {
+                for (var c = t; c != null; c = c.parent)
+                    if (!c.gameObject.activeSelf) return $"hidden ({c.name} is switched off)";
+                return "hidden";
+            }
+
+            if (!t.TryGetComponent(out Button b)) return "not a button";
+            if (!b.enabled) return "button switched off";
+            return b.interactable ? null : "greyed out";
+        }
+        catch (Exception e)
+        {
+            return $"unreadable ({e.GetType().Name})";
+        }
+    }
+
     /// <summary>The full scene path of a transform, usable with <see cref="Find" />.</summary>
     public static string PathOf(Transform t)
     {
@@ -187,7 +210,8 @@ internal static class Ui
         }
         else
         {
-            Logger.Debug($"[Extra] Not clickable or validation failed: {label ?? t?.name ?? "(missing)"}");
+            var why = Clickable(t) ? "condition not met" : WhyNotClickable(t);
+            Logger.Debug($"[Extra] Not clickable or validation failed: {label ?? t?.name ?? "(missing)"} ({why})");
         }
 
         clicked?.Invoke(invoked);
@@ -355,11 +379,56 @@ internal static class Ui
 
         if (!Visible(P.Town))
         {
-            yield return Click(P.TownButton, 1.5f);
-            yield return WaitFor(P.Town);
+            yield return OpenFromSideBar(P.TownButton, P.Town, 1.5f);
         }
 
         yield return Click(P.TownBuilding + building, 1.5f);
+    }
+
+    private static readonly MenuButtonWatch SideBar = new();
+    private static string _sideBarMiss;
+
+    /// <summary>
+    ///     Clicks the side-bar Town, Map or Guild button and waits for its screen, keeping track of whether these
+    ///     buttons still answer at all (see <see cref="MenuButtonWatch" />).
+    /// </summary>
+    public static IEnumerator OpenFromSideBar(string button, string screen, float wait)
+    {
+        var target = Find(button);
+        var why = WhyNotClickable(target);
+        var clicked = false;
+        yield return Click(target, wait, button, null, c => clicked = c);
+        if (clicked) yield return WaitFor(screen);
+
+        var opened = clicked && Visible(screen);
+        if (!opened)
+            _sideBarMiss = $"{button.Substring(button.LastIndexOf('/') + 1)} " +
+                           (clicked ? "clicked, but its screen did not open" : why ?? "refused the click");
+
+        var now = Time.unscaledTime;
+        var minutes = (int)(SideBar.StuckSeconds(now) / 60);
+        switch (SideBar.Report(opened, now))
+        {
+            case MenuButtonWatch.Outcome.Stuck:
+                Logger.Warning($"[Extra] The game's Town, Map and Guild buttons have not worked for {minutes} minutes " +
+                               $"({SideBar.Misses} tries, last: {_sideBarMiss}), so the bot cannot open any screens " +
+                               "and most tasks do nothing. This is the game locking its own buttons; restarting " +
+                               "the game fixed it before.");
+                break;
+            case MenuButtonWatch.Outcome.Recovered:
+                Logger.Info("[Extra] The game's Town, Map and Guild buttons work again.");
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     Closes the Tavern/Scarab building choice and Town, so neither is left on screen after a Tavern task
+    ///     (issue #12: "after tavern sometimes town stay open").
+    /// </summary>
+    public static IEnumerator LeaveTavern()
+    {
+        if (Visible(P.Popups + "/TavernSelection")) yield return Click(P.Popups + "/TavernSelection/bg/closeButton");
+        if (Visible(P.Town)) yield return Click(P.Town + "/closeButton");
     }
 
     public static IEnumerator OpenTownSubmenu(string building, string submenu, string button)
@@ -377,8 +446,7 @@ internal static class Ui
         var submenu = map + "/submenus/" + section + "Submenu";
         if (!Visible(map))
         {
-            yield return Click(P.MapButton, 1.5f);
-            yield return WaitFor(map);
+            yield return OpenFromSideBar(P.MapButton, map, 1.5f);
         }
 
         if (!Visible(map) || Visible(submenu)) yield break;
@@ -390,8 +458,7 @@ internal static class Ui
     {
         if (!Visible(P.Guild))
         {
-            yield return Click(P.GuildButton, 1.5f);
-            yield return WaitFor(P.Guild);
+            yield return OpenFromSideBar(P.GuildButton, P.Guild, 1.5f);
         }
 
         yield return Click(P.GuildBuilding + building, 1.5f);

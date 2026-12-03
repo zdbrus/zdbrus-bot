@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.87 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.88 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -46,7 +46,8 @@ Only the free-empower confirmation opened by the bot is confirmed; existing or u
 are left untouched. After a confirmed reset, the bot waits briefly for the completion screen and
 presses Start now when available.
 Scarab uses Noble's tokens by default. Turn on "Use Pharaoh's Tokens" to allow those tokens too.
-It uses Auto at x1, guards each spin's token permission and cost, and never buys tokens or spends gems.
+It presses one x1 spin at a time, checks each native spin's token permission and cost, confirms token use
+before continuing, and never buys tokens or spends gems.
 F1 > Guild > Awaken Heroes > Awaken Amount offers x1, x2, x5, x10 and x20 (default x1).
 Awakening uses Auto for every affordable selected batch, without dropping to a smaller amount or
 buying crystals. Both Auto activities turn off when finished or when the bot stops. Large balances
@@ -59,13 +60,17 @@ first round before handing over, and stops further rounds when a task is ready. 
 soon as a task is approaching.
 Wait For Player (F1 > General, default 20 seconds): after you click, type, scroll or move the mouse the
 bot opens or closes nothing for that long, on any screen; a screen you opened stays yours 3x as long (the hub a task leaves open does not count, and is closed after a 10 second pause).
-AutoUpgrade and the idle cleanup wait too. Temple Prestige checks no longer close screens; Boss Retry never waits.
-Boss Retry logs every boss result right after the press: "Attempt N at stage S: boss beaten" or "boss not
-beaten", with Stage Fallback on or off. A fight still running after the wait is logged at the next try.
+AutoUpgrade and the idle cleanup wait too. Temple Prestige checks no longer close screens; Boss Retry never waits
+and only closes a screen the bot itself left open over the Boss button.
+Boss Retry follows every boss fight to its end and logs the result: "Attempt N at stage S: boss beaten" or
+"boss not beaten", with Stage Fallback on or off. A boss the game fights by itself after clearing the waves
+is followed too ("The game's own boss fight at stage S: boss not beaten"). With Stage Fallback on, stage
+changes are logged as "[Stage] 250 -> 251".
 Stage Fallback (F1 > Boss Retry, off by default): after a lost boss, step back Stages To Fall Back
-(default 3); if a wave is not cleared within Max Minutes Per Wave (default 1 minute), step back exactly
-one stage. The timer restarts when enemy health bars clear or reset, so successful waves do not make the
-bot retreat. If the health bars cannot be read, timed fallback pauses safely; lost-boss fallback still works.
+(default 3); if a wave at your highest stage is not cleared within Max Seconds Per Wave (default 60
+seconds), step back exactly one stage. The timer follows the game's own wave counter, so every cleared wave
+starts a fresh timer; boss fights and farming are not timed. If the wave cannot be read, timed fallback
+pauses and the log says so; lost-boss fallback still works.
 The next try comes after Minutes Between Tries. Each step must lower the live stage or fallback stops.
 Numbered priority chips keep your chosen order: tap to remove an item, then tap it to add it last.
 Clear empties a list; Recommended puts back the guide order (Aurora's Steam Complete Guide).

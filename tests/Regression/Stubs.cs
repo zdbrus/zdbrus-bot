@@ -875,6 +875,7 @@ namespace Il2Cpp
         public CurrencyHandler currencyHandler = new();
         public CharacterLevel CharacterLevel = new();
         public MainBattle MainBattle = new();
+        public BattleModeManager BattleModeManager = new();
         public UnlockMechanismsData UnlockMechanismsData = new();
     }
 
@@ -925,6 +926,25 @@ namespace Il2Cpp
         public int MaxStage = 100;
         public int MaxStageNumber => ThrowOnRead
             ? throw new InvalidOperationException("max stage read failed") : MaxStage;
+        public int Wave;
+        public bool Farming;
+        public int CurrentStageWave => Wave;
+        public bool FarmingWave => Farming;
+    }
+
+    public class BattleModeManager
+    {
+        public BattleModeComponents battleMainComponents = new();
+
+        public class BattleModeComponents
+        {
+            public BattleEventsManager battleEventsManager = new();
+        }
+    }
+
+    public class BattleEventsManager
+    {
+        public bool bossWaveActivated;
     }
 
     public class TalentsInteraction : UnityEngine.Component { public Talents talent; }

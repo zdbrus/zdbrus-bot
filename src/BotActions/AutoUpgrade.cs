@@ -368,12 +368,37 @@ public static class AutoUpgrade
     {
         if (!Upgrades.IsVisible)
         {
-            yield return new GameButton(Paths.BattleLoc.BottomSideUIDesktopLoc.MenuButtonsLoc.UpgradesBtn).Click();
-            var opened = false;
-            yield return Firebot.Behaviors.Extra.Ui.WaitUntil(() => Upgrades.IsVisible, v => opened = v, 3f);
-            if (!opened)
+            // The button is not there yet while the game loads (this warned after every start), and on Dec 2 the
+            // game ignored its clicks for two hours (a warning every 11 minutes). Neither is worth a warning unless
+            // it lasts; then one says so (see MenuButtonWatch).
+            var upgradesButton = new GameButton(Paths.BattleLoc.BottomSideUIDesktopLoc.MenuButtonsLoc.UpgradesBtn);
+            string miss = null;
+            if (!upgradesButton.IsClickable())
+                miss = upgradesButton.IsVisible() ? "greyed out" : "not shown";
+            else
             {
-                WarnRarely("the upgrades menu did not open after clicking its button");
+                yield return upgradesButton.Click();
+                var opened = false;
+                yield return Firebot.Behaviors.Extra.Ui.WaitUntil(() => Upgrades.IsVisible, v => opened = v, 3f);
+                if (!opened) miss = "clicked, but the menu did not open";
+            }
+
+            var now = Time.unscaledTime;
+            var minutes = (int)(UpgradesButtonWatch.StuckSeconds(now) / 60);
+            switch (UpgradesButtonWatch.Report(miss == null, now))
+            {
+                case MenuButtonWatch.Outcome.Stuck:
+                    Logger.Warning($"[AutoUpgrade] Nothing bought: the game's Upgrades button has not worked for " +
+                                   $"{minutes} minutes (last: {miss}). Restarting the game fixed stuck buttons before.");
+                    break;
+                case MenuButtonWatch.Outcome.Recovered:
+                    Logger.Info("[AutoUpgrade] The game's Upgrades button works again.");
+                    break;
+            }
+
+            if (miss != null)
+            {
+                Logger.Debug($"[AutoUpgrade] Upgrades button {miss}; trying again later.");
                 yield break;
             }
 
@@ -467,6 +492,7 @@ public static class AutoUpgrade
     private static DateTime? _pausedSince;
     private static DateTime _lastPauseWarning = DateTime.MinValue;
     private static DateTime _lastCycleWarning = DateTime.MinValue;
+    private static readonly MenuButtonWatch UpgradesButtonWatch = new();
     private static string _holdReason;
 
     /// <summary>
