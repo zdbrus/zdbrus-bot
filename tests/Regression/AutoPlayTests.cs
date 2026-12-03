@@ -356,23 +356,18 @@ internal static class AutoPlayTests
                 };
             }
             Selection();
-            Button(play, () => throw new InvalidOperationException("Unexpected manual spin."));
-            Button(h + "/bottomRightUI/autoPlayToggle", () =>
+            Button(play, () =>
             {
-                mech.SetAutoPlayState(true);
-                for (var i = 0; i < 10 && mech.autoPlayOn; i++)
-                {
-                    Il2CppSystem.Collections.IEnumerator denied = null;
-                    if (!NativeAutoPlay.ScarabStartPrefix(mech, ref denied)) break;
-                    if (!NativeAutoPlay.ScarabPrefix(mech.currentPlayTokenSelection, ref denied)) break;
-                    Ui.Numbers[nobleIcon.activeSelf ? noble : pharaoh]--;
-                    Selection();
-                }
+                Il2CppSystem.Collections.IEnumerator denied = null;
+                if (!NativeAutoPlay.ScarabStartPrefix(mech, ref denied)) return;
+                if (!NativeAutoPlay.ScarabPrefix(mech.currentPlayTokenSelection, ref denied)) return;
+                Ui.Numbers[nobleIcon.activeSelf ? noble : pharaoh]--;
+                Selection();
             });
             using var auto = new ScarabAutoPlay(() => true, () => allowPharaoh);
             Run(auto.Execute());
             Check(Ui.Numbers[noble] == 0 && Ui.Numbers[pharaoh] == (allowPharaoh ? 0 : 3),
-                "Native Auto crossed the Pharaoh permission boundary.");
+                "Guarded x1 spins crossed the Pharaoh permission boundary.");
             Check(!mech.autoPlayOn, "Scarab Auto remained enabled after the task.");
         }
         Reset();

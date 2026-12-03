@@ -88,6 +88,55 @@ public static class PlayerStats
         }
     }
 
+    /// <summary>
+    ///     The wave the battle is on within the current stage, and whether the game is farming waves (after a lost
+    ///     boss, the stage repeats its waves instead of moving on). False when it cannot be read.
+    /// </summary>
+    public static bool TryGetCurrentWave(out int wave, out bool farming)
+    {
+        wave = 0;
+        farming = false;
+        try
+        {
+            if (!GameInitialize.HasGameLoaded()) return false;
+            var battle = GameInitialize.HandlerLoader?.MainBattle;
+            if (battle == null) return false;
+            int current = battle.CurrentStageWave;
+            bool farm = battle.FarmingWave;
+            if (current < 0) return false;
+            wave = current;
+            farming = farm;
+            return true;
+        }
+        catch (Exception e)
+        {
+            FailOnce($"wave|{e.GetType().Name}|{e.Message}", $"Wave read failed: {e.GetType().Name} - {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///     Whether a boss fight is running in the main battle, from the game's own flag rather than the screen, so
+    ///     it is read with a menu covering the battle too. False when it cannot be read.
+    /// </summary>
+    public static bool TryGetBossWaveActive(out bool active)
+    {
+        active = false;
+        try
+        {
+            if (!GameInitialize.HasGameLoaded()) return false;
+            var events = GameInitialize.HandlerLoader?.BattleModeManager?.battleMainComponents?.battleEventsManager;
+            if (events == null) return false;
+            active = events.bossWaveActivated;
+            return true;
+        }
+        catch (Exception e)
+        {
+            FailOnce($"bosswave|{e.GetType().Name}|{e.Message}", $"Boss fight read failed: {e.GetType().Name} - {e.Message}");
+            return false;
+        }
+    }
+
     /// <summary>0 when the game is not in a state where the level can be read.</summary>
     private static int ReadLevel()
     {

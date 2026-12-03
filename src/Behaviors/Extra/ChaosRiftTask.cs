@@ -115,9 +115,9 @@ public class ChaosRiftTask : BotTask
         _moreHitsPending = false;
         _hits = 0;
         _purchases = 0;
-        // The guardian bubble that brought this visit can sit behind the rift screen, so the holy branch below never
-        // sees it and never starts its own wait; the bubble then lit the rift again every three minutes.
-        if (_holyUpgrades.Value && Ui.Visible(P.Notifications + "/GuardianHolyUpgrade"))
+        // Opening the rift can cover the guardian bubble, so remember its state before opening the menu.
+        var holyUpgradePending = _holyUpgrades.Value && Ui.Visible(P.Notifications + "/GuardianHolyUpgrade");
+        if (holyUpgradePending)
             _holyQuietUntil = _now().AddHours(3);
         // The last boss's reward arrives by mail, so it is collected before anything is bought or upgraded.
         yield return RunTask("MailTask", "claims the last boss reward first");
@@ -160,9 +160,8 @@ public class ChaosRiftTask : BotTask
             }
         }
 
-        // The game lights the guardian bubble when a holy upgrade is affordable; without it there is nothing to
-        // buy in Magic Quarters, so the screen is not opened just to look.
-        if (_holyUpgrades.Value && Ui.Visible(P.Notifications + "/GuardianHolyUpgrade"))
+        // The guardian bubble may be covered by the rift menu; use the state captured before opening it.
+        if (holyUpgradePending)
         {
             yield return Ui.Click(UI + "/actionButtons/upgrades", 2f);
             yield return HolyUpgrades();

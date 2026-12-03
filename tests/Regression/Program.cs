@@ -49,8 +49,10 @@ internal static class Program
             Test("blocked prestige previews preserve the hourly sample and retry safely", PrestigeBlockedPreview);
             Test("free pickaxe claims distinguish unreadable data from success", LogIssueTests.FreePickaxeClaims);
             Test("Stage Fallback separates lost bosses from wave timeouts (#6)", IssueEightTests.StageFallbackDecisions);
-            Test("Stage Fallback resets its timeout when an enemy wave clears (#12)", IssueEightTests.WaveTimeouts);
+        Test("stuck Town/Map/Guild buttons are reported once, after ten minutes, and their recovery", IssueEightTests.MenuButtonsStuck);
+            Test("Stage Fallback times each wave at the highest stage by the game's wave counter (#12)", IssueEightTests.WaveTimeouts);
             Test("every boss press logs beaten or not, with Stage Fallback on or off", IssueEightTests.BossResults);
+            Test("boss fights are followed to the end, the bot's presses and the game's own (#12)", IssueEightTests.BossFightsAreFollowedToTheEnd);
             Test("free pickaxes wait for the threshold instead of every pickaxe (#8)", IssueEightTests.PickaxesWaitForThreshold);
             Test("Chaos Rift is not reopened when there is nothing to do (#8)", IssueEightTests.ChaosRiftIdleVisits);
             Test("Chaos Rift claims mail, buys, upgrades and spends knowledge before the hits (#12)", IssueEightTests.ChaosRiftHitsLast);
@@ -87,7 +89,7 @@ internal static class Program
             Test("talent guide adds a filler point to open a locked tier", AutoPlayTests.TalentGuideFillerOpensTier);
             Test("awakening Auto respects every supported batch size", AutoPlayTests.AwakeningBatches);
             Test("native Auto rejects unconfirmed purchases and releases on cancellation", AutoPlayTests.AutoSafety);
-            Test("Scarab Auto enforces token boundaries before native requests", AutoPlayTests.ScarabBoundaries);
+            Test("Scarab x1 spins enforce token boundaries before native requests", AutoPlayTests.ScarabBoundaries);
             Test("navigation keeps only the compatible hub and never a popup", AutoPlayTests.Navigation);
             Test("uncapped spending modes preserve the player's choice", UncappedUpgradeModes);
             Test("war-machine blueprint priorities preserve order and currency decisions", WarMachineBlueprints);
@@ -109,6 +111,7 @@ internal static class Program
             Test("research refuses stale or failed previews", ResearchPreviewFailures);
             Test("research retries a blocked fallback with another slot running", ResearchBlockedFallback);
             Test("launch opt-in enables only automation switches", AutomationTests.LaunchOverrides);
+            Test("guide-order migration markers save to their owning settings", AutomationTests.GuideOrderMarkerPersists);
             Test("F2 task switch shares the F1 enabled setting", AutomationTests.StatusTaskToggle);
             Test("scene changes resume workers without undoing manual off", AutomationTests.SceneLifecycle);
             Test("balanced upgrades use short task gaps after account changes", AutomationTests.UpgradeTaskWindows);

@@ -12,7 +12,6 @@ internal sealed class ScarabAutoPlay : IDisposable
     private const string S = P.Menus + "/ScarabGame";
     private const string H = S + "/helpCanvas";
     private const string Play = H + "/playButton";
-    private const string Auto = H + "/bottomRightUI/autoPlayToggle";
     private readonly Func<bool> _enabled;
     private readonly Func<bool> _allowPharaoh;
     private NativeAutoPlay _run;
@@ -53,7 +52,7 @@ internal sealed class ScarabAutoPlay : IDisposable
         var mech = GameInitialize.MenuLoader?.ScarabGameMech;
         if (!NativeAutoPlay.Ready || mech == null || !Ui.Visible(S))
         {
-            Logger.Warning("[Scarab] Auto safety guards or live screen state are unavailable; no spin attempted.");
+            Logger.Warning("[Scarab] Spin safety guards or live screen state are unavailable; no spin attempted.");
             yield break;
         }
         StopAuto();
@@ -73,7 +72,10 @@ internal sealed class ScarabAutoPlay : IDisposable
         }
         if (!Affordable())
         {
-            Logger.Info("[Scarab] No affordable permitted tokens. Pharaoh's tokens still require the separate opt-in.");
+            var currency = Currency();
+            Logger.Info("[Scarab] No affordable permitted tokens. " +
+                        $"currency={currency}, balance={Ui.NumberAt(BalancePath(currency))}, " +
+                        $"cost={Ui.NumberAt(CostPath(currency))}; Pharaoh's tokens still require the separate opt-in.");
             yield break;
         }
 
@@ -90,7 +92,7 @@ internal sealed class ScarabAutoPlay : IDisposable
             if (!enabled || !running || !observed || !affordable ||
                 selection.SelectedCurrency != expected || !selection.HasEnoughTokens || needed != cost)
             {
-                Logger.Info("[Scarab] Auto stopped at the token permission, balance, mode, or receipt boundary: " +
+                Logger.Info("[Scarab] Guarded spin stopped at the token permission, balance, mode, or receipt boundary: " +
                             $"enabled={enabled}, botRunning={running}, receiptOk={observed}, affordable={affordable}, " +
                             $"currency={currency}, native={selection.SelectedCurrency} (expected {expected}), " +
                             $"enoughTokens={selection.HasEnoughTokens}, tokensNeeded={needed}, costShown={cost}, " +
@@ -107,51 +109,53 @@ internal sealed class ScarabAutoPlay : IDisposable
         try
         {
             _run = new NativeAutoPlay(AutoPlayKind.Scarab, Permit, StopAuto);
-            var toggled = false;
-            yield return Ui.ClickIf(Auto, () => !mech.autoPlayOn && Affordable(),
-                value => toggled = value, 0.3f, "Scarab Auto");
-            if (!toggled || (!mech.autoPlayOn && !_run.Stopped))
-            {
-                Logger.Warning("[Scarab] Auto mode could not be confirmed; no further action taken.");
-                yield break;
-            }
-            if (_run.Requests == 0 && !_run.Stopped)
-                yield return Ui.ClickIf(Play, () => mech.autoPlayOn && Affordable() && !_run.Stopped,
-                    _ => { }, 0.3f, "start Scarab Auto");
-
             var started = Time.unscaledTime;
-            var lastProgress = started;
-            var confirmed = 0;
-            while (!_run.Stopped)
+            while (_enabled() && BotManager.IsRunning && Ui.Visible(S) && !_run.Stopped)
             {
                 receipt.Observe();
-                if (receipt.Confirmed != confirmed)
-                {
-                    confirmed = receipt.Confirmed;
-                    lastProgress = Time.unscaledTime;
-                }
-                if (receipt.Invalid || !_enabled() || !Ui.Visible(S) || !mech.autoPlayOn ||
-                    (!receipt.Pending && !Affordable())) break;
-                if (Time.unscaledTime - lastProgress > 20f)
-                {
-                    Logger.Warning("[Scarab] Auto made no confirmed progress for 20 seconds; stopping.");
-                    break;
-                }
+                if (receipt.Invalid || receipt.Pending || !Affordable()) break;
                 if (Time.unscaledTime - started > Math.Max(1, BotSettings.MaxTaskRuntime - 15))
                 {
                     Logger.Info("[Scarab] Reached the task time limit; leaving remaining tokens for a later visit.");
                     ResumeSoon = true;
                     break;
                 }
-                yield return new WaitForSeconds(0.1f);
+
+                var previousRequests = _run.Requests;
+                var clicked = false;
+                yield return Ui.ClickIf(Play,
+                    () => _enabled() && BotManager.IsRunning && Ui.Visible(S) && !mech.autoPlayOn &&
+                          !mech.isRolling && !mech.askedServerForRoll && Affordable() && !_run.Stopped,
+                    value => clicked = value, 0.3f, "Scarab x1 spin");
+                if (!clicked || _run.Requests == previousRequests || !receipt.Pending)
+                {
+                    Logger.Warning("[Scarab] The guarded x1 spin did not start; stopping this visit.");
+                    break;
+                }
+
+                yield return Ui.WaitUntil(() =>
+                {
+                    receipt.Observe();
+                    return !receipt.Pending || receipt.Invalid;
+                }, _ => { }, 8f);
+                if (receipt.Pending)
+                {
+                    Logger.Warning("[Scarab] The x1 spin's token use remains unconfirmed; stopping further spins.");
+                    break;
+                }
+                if (receipt.Invalid) break;
+
+                var settled = false;
+                yield return Ui.WaitUntil(() => !mech.isRolling && !mech.askedServerForRoll,
+                    value => settled = value, 8f);
+                if (!settled)
+                {
+                    Logger.Warning("[Scarab] The x1 spin did not finish in time; stopping further spins.");
+                    break;
+                }
             }
             _run.Stop();
-            if (receipt.Pending && !receipt.Invalid)
-                yield return Ui.WaitUntil(receipt.Observe, _ => { }, 8f);
-            if (receipt.Pending) Logger.Warning("[Scarab] The final spin's token use remains unconfirmed.");
-            // Let the last authorized roll finish before navigating to another task.
-            yield return Ui.WaitUntil(() => !mech.isRolling && !mech.askedServerForRoll, _ => { }, 8f);
-            Logger.Info($"[Scarab] Auto confirmed {receipt.Confirmed} spin(s).");
+            Logger.Info($"[Scarab] Confirmed {receipt.Confirmed} guarded x1 spin(s).");
         }
         finally { Dispose(); }
     }

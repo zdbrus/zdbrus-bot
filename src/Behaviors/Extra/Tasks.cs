@@ -107,7 +107,11 @@ public class TavernTask : BotTask
         NextRunTime = DateTime.Now.AddMinutes(60);
         yield return Ui.OpenTownBuilding("tavern");
         yield return Ui.Click(P.Popups + "/TavernSelection/bg/tavern", 2f);
-        if (!Ui.Visible(Tavern)) yield break;
+        if (!Ui.Visible(Tavern))
+        {
+            yield return Ui.LeaveTavern();
+            yield break;
+        }
 
         if (_buyTokens.Value)
         {
@@ -193,7 +197,8 @@ public class TavernTask : BotTask
             if (plays == 20) NextRunTime = DateTime.Now.AddMinutes(2);
         }
 
-        yield return Ui.Click(P.Menus + "/Tavern/closeButton");
+        if (Ui.Visible(P.Menus + "/Tavern")) yield return Ui.Click(P.Menus + "/Tavern/closeButton");
+        yield return Ui.LeaveTavern();
     }
 }
 
@@ -229,7 +234,11 @@ public class ExoticMerchantTask : BotTask
     {
         NextRunTime = DateTime.Now.AddHours(2);
         yield return Ui.OpenTownBuilding("exoticMerchant");
-        if (!Ui.Visible(M)) yield break;
+        if (!Ui.Visible(M))
+        {
+            if (Ui.Visible(P.Town)) yield return Ui.Click(P.Town + "/closeButton");
+            yield break;
+        }
 
         var clicks = 0;
         if (_sellMode.Value > 0)
@@ -295,7 +304,10 @@ public class ExoticMerchantTask : BotTask
         }
 
         if (clicks >= 60) NextRunTime = DateTime.Now.AddMinutes(3);
-        yield return Ui.Click(P.Menus + "/ExoticMerchant/closeButton");
+        if (Ui.Visible(P.Menus + "/ExoticMerchant"))
+            yield return Ui.Click(P.Menus + "/ExoticMerchant/closeButton");
+        if (Ui.Visible(P.Town))
+            yield return Ui.Click(P.Town + "/closeButton");
     }
 
     private static List<ExoticUpgradesInteraction> VisibleUpgrades()
@@ -924,7 +936,7 @@ public class LiberationMissionsTask : BotTask
     public override IEnumerator Execute()
     {
         NextRunTime = DateTime.Now.AddHours(4);
-        yield return Ui.Click(P.MapButton, 2f);
+        yield return Ui.OpenFromSideBar(P.MapButton, Map, 2f);
         yield return Ui.Click(Map + "/submenuButtons/warfrontCampaignButton", 2f);
         if (!Ui.Visible(Difficulty))
         {
@@ -946,6 +958,7 @@ public class LiberationMissionsTask : BotTask
         var runAll = string.Equals(_difficulty?.Value?.Trim(), "all", StringComparison.OrdinalIgnoreCase);
         var started = Time.unscaledTime;
         var lost = false;
+        var battleUnresolved = false;
         var allCleared = true;
         var reset = DateTime.MinValue;
         foreach (var targetStars in targets)
@@ -1033,9 +1046,13 @@ public class LiberationMissionsTask : BotTask
                 if (won == null)
                 {
                     NextRunTime = LiberationSchedulePolicy.GetNextRun(DateTime.Now, LiberationScheduleOutcome.BattleUnresolved);
-                    yield break;
+                    Logger.Warning("[Liberation] Battle result was not resolved; closing mission screens and retrying shortly.");
+                    battleUnresolved = true;
+                    allCleared = false;
+                    break;
                 }
 
+                yield return Ui.CloseRewards();
                 yield return new WaitForSeconds(1.5f);
             }
 
@@ -1047,7 +1064,7 @@ public class LiberationMissionsTask : BotTask
 
             if (Ui.Visible(List)) yield return Ui.Click(List + "/bg/closeButton");
             if (Ui.Visible(DailyMissions)) yield return Ui.Click(DailyMissions + "/bg/closeButton");
-            if (lost)
+            if (lost || battleUnresolved)
             {
                 allCleared = false;
                 break;
