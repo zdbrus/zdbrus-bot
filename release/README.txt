@@ -47,7 +47,8 @@ are left untouched. After a confirmed reset, the bot waits briefly for the compl
 presses Start now when available.
 Scarab uses Noble's tokens by default. Turn on "Use Pharaoh's Tokens" to allow those tokens too.
 It presses one x1 spin at a time, checks each native spin's token permission and cost, confirms token use
-before continuing, and never buys tokens or spends gems.
+before continuing, and never buys tokens or spends gems. With no tokens to use (and no ancient coins
+when it opens the vault) it does not open the Tavern at all.
 F1 > Guild > Awaken Heroes > Awaken Amount offers x1, x2, x5, x10 and x20 (default x1).
 Awakening uses Auto for every affordable selected batch, without dropping to a smaller amount or
 buying crystals. Both Auto activities turn off when finished or when the bot stops. Large balances

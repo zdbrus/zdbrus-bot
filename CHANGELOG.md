@@ -1,5 +1,8 @@
 ﻿# Changelog
 
+## 0.7.89 (2026-12-03)
+- **Scarab no longer opens the Tavern every two hours when you have nothing to spend (issue #12).** It now checks your Noble's tokens (and Pharaoh's tokens if allowed, and ancient coins if it opens the vault) without opening anything, and only goes to the Scarab screen when there is something to use. With nothing to spend it checks again every 30 minutes, silently.
+
 ## 0.7.88 (2026-12-03)
 - **Scarab spins one token at a time.** It no longer relies on the game's Auto toggle; every x1 spin passes the native token guard and must show the exact token decrease before the next spin.
 - **Chaos Rift remembers the guardian-upgrade bubble before opening the rift.** The rift screen can hide it, which made the task skip holy damage upgrades; it now uses the saved state before Forbidden Knowledge and the boss hit.
