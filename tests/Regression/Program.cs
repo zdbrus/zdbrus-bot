@@ -108,6 +108,9 @@ internal static class Program
             Test("holy upgrades honor priorities and chosen strategy", HolyUpgradeStrategies);
             Test("map failure retries without false start", MapFailures);
             Test("map successful starts schedule the real timer", MapStart);
+            Test("map long-then-short keeps the long missions running", MapLongThenShort);
+            Test("oracle blessings skip unchecked ones and balance the checked ones (#12)", OracleListedAndBalance);
+            Test("dungeon missions fight each dungeon once and come back after a loss (#17)", DungeonMissionOrder);
             Test("research IDs target verified node order", ResearchIds);
             Test("research handles multiple slots in priority order", ResearchMultipleSlots);
             Test("research refuses stale or failed previews", ResearchPreviewFailures);
@@ -848,6 +851,14 @@ internal static class Program
             "Current accepted an unreadable difficulty.");
         Check(LiberationDifficultyPolicy.TryResolveTargets("all", 3, out var all) &&
               all.Length == 6 && all[0] == 1, "All did not list every difficulty from one star.");
+        Check(LiberationDifficultyPolicy.ReachedLockedLevel(true, 1, 4, 4, true),
+            "All treated a locked 5-star level as a failed switch.");
+        Check(!LiberationDifficultyPolicy.ReachedLockedLevel(false, 1, 4, 4, true) &&
+              !LiberationDifficultyPolicy.ReachedLockedLevel(true, -1, 4, 4, true) &&
+              !LiberationDifficultyPolicy.ReachedLockedLevel(true, 1, 0, 0, true) &&
+              !LiberationDifficultyPolicy.ReachedLockedLevel(true, 1, 4, 3, true) &&
+              !LiberationDifficultyPolicy.ReachedLockedLevel(true, 1, 4, 4, false),
+            "A real failed switch was hidden as the end of unlocked levels.");
     }
 
     private static void LiberationScheduling()
@@ -1475,6 +1486,7 @@ if ($Mode -eq 'handler') {
         GameObject.Clear();
         Logger.Messages.Clear();
         MapFixture.Missions.Clear();
+        MapFixture.Started.Clear();
         MapFixture.Selected = null;
         MapFixture.Starts = 0;
         MapFixture.StartMode = "success";
@@ -1526,6 +1538,132 @@ if ($Mode -eq 'handler') {
         Check(MapFixture.Starts == 1 && MapFixture.Missions["first"].Active, "Mission was not started.");
         Check(Math.Abs((task.NextRunTime - end.AddSeconds(-BotSettings.FreeSpeedupSeconds)).TotalSeconds) < 1,
             "Mission timer did not use the configured free-speedup threshold.");
+    }
+
+    /// <summary>
+    ///     Issue #12 (Odin): unchecked blessings stay untouched when Only Listed Blessings is on, and Balance raises
+    ///     the lowest checked blessing first, ties going to the higher priority.
+    /// </summary>
+    private static void OracleListedAndBalance()
+    {
+        var order = new List<string> { "Fate", "Guardian power", "Raining gold" };
+        var names = new List<string> { "Raining gold", "Energy heroes", "Fate", "Guardian power", "Mana heroes" };
+        Check(OracleBlessingPolicy.Allowed(order, names, true).SequenceEqual(new[] { 2, 3, 0 }),
+            "Only Listed Blessings still allowed an unchecked blessing or lost the priority order.");
+        Check(OracleBlessingPolicy.Allowed(order, names, false).SequenceEqual(new[] { 2, 3, 0, 1, 4 }),
+            "With Only Listed Blessings off the unchecked blessings did not follow in tile order.");
+        Check(OracleBlessingPolicy.Allowed(new List<string>(), names, true).Count == 0,
+            "An empty priority list still allowed blessings with Only Listed Blessings on.");
+
+        Check(OracleBlessingPolicy.Mode(" Balanced", out var valid) == OracleBlessingMode.Balanced && valid &&
+              OracleBlessingPolicy.Mode("focus", out valid) == OracleBlessingMode.Focus && valid &&
+              OracleBlessingPolicy.Mode("sideways", out valid) == OracleBlessingMode.Focus && !valid,
+            "Blessing Strategy was not read as focus or balanced.");
+        Check(OracleBlessingPolicy.Level("5") == 5 && OracleBlessingPolicy.Level("Level 7/10") == 7 &&
+              OracleBlessingPolicy.Level("") == null,
+            "Blessing levels were not read from the tile or the preview.");
+
+        var allowed = OracleBlessingPolicy.Allowed(order, names, true);
+        var levels = new List<int?> { 3, 0, 5, 3, 0 };
+        var finished = new HashSet<int>();
+        Check(OracleBlessingPolicy.NextBalanced(levels, allowed, finished) == 3,
+            "Balance did not pick the lowest checked blessing, ties going to the higher priority.");
+        levels[3] = 4;
+        Check(OracleBlessingPolicy.NextBalanced(levels, allowed, finished) == 0,
+            "Balance did not move on once the lowest blessing was raised.");
+        finished.Add(0);
+        Check(OracleBlessingPolicy.NextBalanced(levels, allowed, finished) == 3,
+            "Balance did not skip a capped blessing.");
+        levels[2] = null;
+        finished.Add(3);
+        Check(OracleBlessingPolicy.NextBalanced(levels, allowed, finished) == 2,
+            "Balance did not try an unreadable level once the readable ones were done.");
+        finished.Add(2);
+        Check(OracleBlessingPolicy.NextBalanced(levels, allowed, finished) == -1,
+            "Balance found a blessing after every checked one was done, so it would buy an unchecked one.");
+    }
+
+    /// <summary>Issue #17 (Plok00n): each dungeon is fought once per visit; a lost one waits 4 hours or until the reset.</summary>
+    private static void DungeonMissionOrder()
+    {
+        var keys = new List<string> { "Ethereal Cavern", "Dragon's Lair", "Frozen Abyss" };
+        var tried = new HashSet<string>();
+        Check(DungeonMissionPolicy.PickNext(keys, new List<bool> { false, true, true }, tried) == 1,
+            "A dungeon that was already won (Fight button off) was picked.");
+        tried.Add("Dragon's Lair");
+        Check(DungeonMissionPolicy.PickNext(keys, new List<bool> { false, true, true }, tried) == 2,
+            "A dungeon lost this visit was fought again instead of the next one.");
+        tried.Add("Frozen Abyss");
+        Check(DungeonMissionPolicy.PickNext(keys, new List<bool> { false, true, true }, tried) == -1,
+            "The visit did not stop once every open dungeon had been tried.");
+
+        var now = new DateTime(2026, 12, 3, 10, 0, 0);
+        var lateReset = now.AddHours(10);
+        Check(DungeonMissionPolicy.NextRun(now, DungeonVisitOutcome.AllDone, lateReset) == lateReset.AddMinutes(2) &&
+              DungeonMissionPolicy.NextRun(now, DungeonVisitOutcome.Locked, lateReset) == lateReset.AddMinutes(2),
+            "Finished or locked dungeons were not checked again right after the daily reset.");
+        Check(DungeonMissionPolicy.NextRun(now, DungeonVisitOutcome.Lost, lateReset) == now.AddHours(4) &&
+              DungeonMissionPolicy.LostRetryAt(now, lateReset) == now.AddHours(4),
+            "A lost dungeon was not retried 4 hours later.");
+        Check(DungeonMissionPolicy.NextRun(now, DungeonVisitOutcome.Lost, now.AddHours(1)) == now.AddHours(1).AddMinutes(2) &&
+              DungeonMissionPolicy.LostRetryAt(now, now.AddHours(1)) == now.AddHours(1).AddMinutes(2),
+            "A lost dungeon waited past the daily reset.");
+        Check(DungeonMissionPolicy.NextRun(now, DungeonVisitOutcome.Lost, lateReset, now.AddHours(2)) == now.AddHours(2),
+            "A dungeon lost on an earlier visit was not retried at its own retry time.");
+        Check(DungeonMissionPolicy.NextRun(now, DungeonVisitOutcome.OutOfTime) == now.AddMinutes(1) &&
+              DungeonMissionPolicy.NextRun(now, DungeonVisitOutcome.Unresolved) == now.AddMinutes(2),
+            "An unfinished dungeon visit was not resumed shortly, so untried dungeons could miss the day.");
+    }
+
+    /// <summary>Issue #12 (Odin): keep the 2 longest (90+ min) missions running, fill the other squads shortest first.</summary>
+    private static void MapLongThenShort()
+    {
+        Check(MissionOrderPolicy.Normalize("Long ", out var valid) == "long" && valid &&
+              MissionOrderPolicy.Normalize("sideways", out valid) == "asc" && !valid,
+            "Map mission priority was not read as asc, desc or long.");
+        Check(MissionOrderPolicy.IsLong(TimeSpan.FromMinutes(90) - TimeSpan.FromSeconds(5), 90) &&
+              !MissionOrderPolicy.IsLong(TimeSpan.FromMinutes(89), 90),
+            "A 1h 30m mission read a few seconds short was not counted as long.");
+
+        try
+        {
+            MelonPreferences.SavedValues["map_missions.mission_time_order"] = "long";
+            ResetMap();
+            MapFixture.Free = 4;
+            var now = DateTime.Now;
+            foreach (var (name, minutes) in new[]
+                     {
+                         ("m20a", 20), ("m90a", 90), ("m10a", 10), ("m240", 240), ("m90b", 90), ("m10b", 10),
+                         ("m20b", 20), ("m90c", 90), ("m10c", 10)
+                     })
+                AddMission(name, now.AddMinutes(minutes));
+            var task = new MapMissionsTask();
+            task.InitializeConfig("test.cfg");
+            Run(task.Execute());
+            Check(MapFixture.Started.Count == 4 && MapFixture.Started[0] == "m240" &&
+                  MapFixture.Started[1].StartsWith("m90") && MapFixture.Started.Skip(2).All(n => n.StartsWith("m10")),
+                  $"Long-then-short started {string.Join(", ", MapFixture.Started)}.");
+
+            // One 4h mission already running with 30 minutes left still counts as long, so only one more long starts.
+            ResetMap();
+            MapFixture.Free = 2;
+            AddMission("running", now.AddMinutes(30));
+            MapFixture.Missions["running"].Active = true;
+            MapFixture.Missions["running"].Duration = TimeSpan.FromHours(4);
+            AddMission("m240", now.AddMinutes(240));
+            AddMission("m90", now.AddMinutes(90));
+            AddMission("m10", now.AddMinutes(10));
+            task = new MapMissionsTask();
+            task.InitializeConfig("test.cfg");
+            Run(task.Execute());
+            Check(MapFixture.Started.SequenceEqual(new[] { "m240", "m10" }),
+                $"A running long mission was not counted: started {string.Join(", ", MapFixture.Started)}.");
+        }
+        finally
+        {
+            MelonPreferences.SavedValues.Remove("map_missions.mission_time_order");
+            ResetMap();
+        }
     }
 
     private sealed class ResearchFixture

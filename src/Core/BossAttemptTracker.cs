@@ -17,6 +17,12 @@ internal static class BossAttemptTracker
         return ++_attempts;
     }
 
+    /// <summary>Takes back an attempt that did not really happen (the player left the fight).</summary>
+    public static void Forget(int stage)
+    {
+        if (stage > 0 && stage == _stage && _attempts > 0) _attempts--;
+    }
+
     public static int CountAtStage(int stage)
         => stage > 0 && stage == _stage ? _attempts : 0;
 

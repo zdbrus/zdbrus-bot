@@ -24,6 +24,30 @@ public class MissionPin : GameElement
     public bool IsCompleted =>
         new GameElement(Paths.MenusLoc.CanvasLoc.MapLoc.MissionsLoc.PinLoc.Tick, this).IsVisible();
 
+    /// <summary>
+    ///     The mission's full length from the game, in seconds after the player's speed bonuses; null when unreadable.
+    ///     A running mission's pin shows only the time left.
+    /// </summary>
+    public TimeSpan? FullDuration
+    {
+        get
+        {
+            try
+            {
+                if (!TryGetComponent(out MapMissionInteraction interaction) || interaction.mapMission == null)
+                    return null;
+                var seconds = interaction.mapMission.realTimeReq;
+                return seconds > 0 && seconds < TimeSpan.FromDays(30).TotalSeconds
+                    ? TimeSpan.FromSeconds(seconds)
+                    : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
     public IEnumerator Select()
     {
         if (!IsVisible())

@@ -94,7 +94,10 @@ public enum BossResult
     NotBeaten,
 
     /// <summary>The stage went below the one the press was made at (a prestige, or the player moved it).</summary>
-    Unknown
+    Unknown,
+
+    /// <summary>The player pressed the game's "Leave" button during the fight; not a lost boss (issue #12).</summary>
+    Left
 }
 
 /// <summary>
@@ -139,11 +142,15 @@ public sealed class BossFightWatch
     public bool Started { get; private set; }
     public bool Active => Stage > 0;
 
+    /// <summary>The player pressed the game's "Leave" button during this fight.</summary>
+    public bool LeftByPlayer { get; private set; }
+
     public void Pressed(int stage, int attempt, DateTime now)
     {
         Stage = stage;
         Attempt = attempt;
         Started = false;
+        LeftByPlayer = false;
         _since = now;
     }
 
@@ -152,7 +159,14 @@ public sealed class BossFightWatch
         Stage = stage;
         Attempt = 0;
         Started = true;
+        LeftByPlayer = false;
         _since = now;
+    }
+
+    /// <summary>The game's "Leave" button was pressed. The bot never presses it, so this is the player.</summary>
+    public void PlayerLeft()
+    {
+        if (Active) LeftByPlayer = true;
     }
 
     public void Clear()
@@ -160,13 +174,16 @@ public sealed class BossFightWatch
         Stage = 0;
         Attempt = 0;
         Started = false;
+        LeftByPlayer = false;
         _since = default;
     }
 
     /// <summary>
     ///     A press counts as started once a boss fight shows or the stage moves; before that, the "Boss" button
     ///     still being up is not a lost boss. Once the fight is over the result follows
-    ///     <see cref="BossResultPolicy.Decide" />. <paramref name="gaveUp" /> says the watch should be dropped.
+    ///     <see cref="BossResultPolicy.Decide" />, except that a fight the player left with "Leave" is
+    ///     <see cref="BossResult.Left" /> rather than not beaten. <paramref name="gaveUp" /> says the watch should be
+    ///     dropped.
     /// </summary>
     public BossResult Observe(bool stageKnown, int stage, bool bossFight, bool fightButtonUp, DateTime now,
         out bool gaveUp)
@@ -188,6 +205,7 @@ public sealed class BossFightWatch
         }
 
         var result = bossFight ? BossResult.Pending : BossResultPolicy.Decide(Stage, stageKnown, stage, fightButtonUp);
+        if (result == BossResult.NotBeaten && LeftByPlayer) return BossResult.Left;
         if (result == BossResult.Pending) gaveUp = now - _since >= TimeSpan.FromSeconds(GiveUpSeconds);
         return result;
     }

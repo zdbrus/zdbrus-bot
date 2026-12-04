@@ -79,7 +79,9 @@ internal static class MeteoriteTests
         GameObject.CreatePath(Buy).AddComponent<Button>().onClick.Action = () =>
         {
             g.Purchases.Add(g.Popup.meteoriteResearch.name);
-            Check(g.Popup.currentResearchQuantity == 1 &&
+            Check((g.Popup.currentResearchQuantity == 1 ||
+                   g.Popup.currentResearchQuantity == 0 &&
+                   !GameObject.Resolve(Preview + "/unlocked/changeQuantityButton").activeSelf) &&
                   g.Popup.currentResearchQuantityEnum == ResearchQuantity.ResearchX1, "Bot clicked a bulk purchase.");
             if (g.Purchase != null) g.Purchase(g.Popup.meteoriteResearch);
             else
@@ -105,7 +107,7 @@ internal static class MeteoriteTests
                 g.Popup.meteoriteResearch = research;
                 g.Popup.currentResearchQuantity = g.StartQuantity;
                 g.Popup.currentResearchQuantityEnum = g.StartMode;
-                research.levelUpCost = research.levelUpCost.GetDecrypted() * g.StartQuantity;
+                research.levelUpCost = research.levelUpCost.GetDecrypted() * Math.Max(1, g.StartQuantity);
                 Ui.Texts[Preview + "/researchName"] = research.name;
                 GameObject.Resolve(Preview).activeSelf = true;
             };
@@ -218,6 +220,20 @@ internal static class MeteoriteTests
         GameObject.Resolve(Preview + "/unlocked/changeQuantityButton").activeSelf = false;
         stuck.Run();
         Check(stuck.Purchases.Count == 0, "Unreadable bulk quantity was purchased.");
+        // Plok's account: quantity option not unlocked yet, button hidden, game reports x1 with a count of 0.
+        var noOption = Setup(2381);
+        noOption.StartQuantity = 0;
+        GameObject.Resolve(Preview + "/unlocked/changeQuantityButton").activeSelf = false;
+        noOption.Run();
+        Check(noOption.Purchases.Count == 3 && noOption.QuantityChanges == 0 && noOption.Balance.amount == 1781 &&
+              !Logger.Messages.Any(s => s.Contains("Could not confirm")),
+            "Research without the quantity option was never bought.");
+        var hiddenBulk = Setup(2381);
+        hiddenBulk.StartQuantity = 0;
+        hiddenBulk.StartMode = ResearchQuantity.ResearchX5;
+        GameObject.Resolve(Preview + "/unlocked/changeQuantityButton").activeSelf = false;
+        hiddenBulk.Run();
+        Check(hiddenBulk.Purchases.Count == 0, "A hidden bulk selection was treated as one level.");
         var clamped = Setup();
         clamped.StartMode = ResearchQuantity.ResearchX5;
         clamped.Run();

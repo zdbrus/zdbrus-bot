@@ -52,6 +52,16 @@ public class MeteoriteResearchTask : BotTask
     private static bool SingleQuantity => Popup?.currentResearchQuantityEnum == ResearchQuantity.ResearchX1 &&
                                           Popup.currentResearchQuantity == 1;
 
+    /// <summary>
+    ///     Before the quantity option is unlocked the game hides its button and leaves the count at 0 on x1: every
+    ///     purchase is one level. The level and exact debit are still confirmed after each click.
+    /// </summary>
+    private static bool QuantityNotUnlocked => Popup?.currentResearchQuantityEnum == ResearchQuantity.ResearchX1 &&
+                                               Popup.currentResearchQuantity == 0 &&
+                                               !Ui.Visible(Preview + "/unlocked/changeQuantityButton");
+
+    private static bool OneLevelPurchase() => SingleQuantity || QuantityNotUnlocked || OneLevelLeft();
+
     private static double Balance()
     {
         var currencies = GameInitialize.HandlerLoader?.currencyHandler?.currencies;
@@ -176,14 +186,14 @@ public class MeteoriteResearchTask : BotTask
                 yield break;
             }
             // Native cost is recalculated for the selected quantity. Never use a rounded UI price or a bulk buy.
-            for (var attempts = 0; attempts < 8 && Selected(research) && !SingleQuantity && !OneLevelLeft(); attempts++)
+            for (var attempts = 0; attempts < 8 && Selected(research) && !OneLevelPurchase(); attempts++)
             {
                 var changed = false;
                 yield return Ui.ClickIf(Preview + "/unlocked/changeQuantityButton", () => Selected(research),
                     value => changed = value, 0.3f);
                 if (!changed) break;
             }
-            if (!Selected(research) || !(SingleQuantity || OneLevelLeft()))
+            if (!Selected(research) || !OneLevelPurchase())
             {
                 Logger.Warning("[Meteorite Research] Could not confirm one-level purchasing; no purchase attempted. " +
                                $"{name}: quantity {Popup?.currentResearchQuantityEnum} x{Popup?.currentResearchQuantity}, " +
@@ -211,7 +221,7 @@ public class MeteoriteResearchTask : BotTask
             yield return Ui.ClickIf(Buy, () =>
             {
                 before = Balance();
-                return Selected(research) && (SingleQuantity || OneLevelLeft()) &&
+                return Selected(research) && OneLevelPurchase() &&
                        research.level == level && research.IsUnlocked() && !research.IsMaxLevel() &&
                        research.levelUpCost.GetDecrypted() == cost &&
                        PurchaseObservation.CanAffordWithReserve(before, cost, _keep.Value);

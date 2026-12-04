@@ -45,6 +45,13 @@ internal static class LiberationDifficultyPolicy
         }
     }
 
+    /// <summary>
+    ///     Under "All" the next-difficulty arrow stays clickable on a level the player has not unlocked; the game shows a
+    ///     message and the stars stay put. That is the end of the unlocked levels, not a failed switch.
+    /// </summary>
+    public static bool ReachedLockedLevel(bool runAll, int direction, int starsBefore, int starsAfter, bool messageShown) =>
+        runAll && direction > 0 && messageShown && starsBefore is >= 1 and <= MaxStars && starsAfter == starsBefore;
+
     public static bool TryGetStep(int currentStars, int targetStars, out int direction)
     {
         direction = 0;

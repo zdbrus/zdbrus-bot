@@ -923,6 +923,7 @@ public class LiberationMissionsTask : BotTask
     private const string Grid = List + "/bg/missionsScrollView/Viewport/missionGrid";
     private const string DailyMissions = P.Popups + "/WFDailyMissions";
     private const string ResetTimer = DailyMissions + "/bg/timeLeftMain/timeLeftText";
+    private const string LockedMessage = P.Popups + "/GenericMessage";
     private MelonPreferences_Entry<string> _difficulty;
 
     public override int MinimumLevel => LevelRequirements.WarfrontCampaign;
@@ -997,6 +998,14 @@ public class LiberationMissionsTask : BotTask
                 var before = currentStars;
                 yield return Ui.Click(arrow, 1f);
                 currentStars = VisibleDifficultyStars();
+                if (LiberationDifficultyPolicy.ReachedLockedLevel(runAll, direction, before, currentStars,
+                        Ui.Visible(LockedMessage)))
+                {
+                    yield return Ui.Click(LockedMessage + "/bg/closeButton", 0.5f);
+                    Logger.Info($"[Liberation] {before + 1}-star missions are not unlocked yet; stopping at {before} stars.");
+                    switchFailed = true;
+                    break;
+                }
                 if (currentStars != before + direction)
                 {
                     Logger.Warning($"[Liberation] Difficulty switch was not confirmed ({currentStars} stars, wanted {targetStars}).");
@@ -1104,6 +1113,136 @@ public class LiberationMissionsTask : BotTask
     }
 }
 
+/// <summary>
+///     Dungeon missions (#17): Map > Campaign > Daily missions > Dungeon, the same war-machine fights as Liberation.
+///     Unlocks at 70 campaign stars; each dungeon can be won once per daily reset.
+/// </summary>
+public class DungeonMissionsTask : BotTask
+{
+    public override GameFeature RequiredFeature => GameFeature.Liberation;
+
+    private const string Map = P.Menus + "/WorldMap";
+    private const string Campaign = Map + "/submenus/warfrontCampaignSubmenu";
+    private const string DailyMissions = P.Popups + "/WFDailyMissions";
+    private const string ResetTimer = DailyMissions + "/bg/timeLeftMain/timeLeftText";
+    private const string Section = DailyMissions + "/bg/dungeonMissions";
+    private const string List = P.Popups + "/WFDungeonMissions";
+    private const string Grid = List + "/bg/missionsScrollView/Viewport/missionGrid";
+    private const float VisitSeconds = 110f;
+
+    /// <summary>Dungeons lost this session and when each may be fought again (4 hours, or the daily reset if sooner).</summary>
+    private static readonly Dictionary<string, DateTime> LostUntil = new();
+
+    public override int MinimumLevel => LevelRequirements.WarfrontCampaign;
+
+    public override IEnumerator Execute()
+    {
+        NextRunTime = DateTime.Now.AddHours(4);
+        yield return Ui.OpenFromSideBar(P.MapButton, Map, 2f);
+        yield return Ui.Click(Map + "/submenuButtons/warfrontCampaignButton", 2f);
+        if (!Ui.Clickable(Campaign + "/dailyMissionsButton"))
+        {
+            Logger.Warning("[Dungeon] Campaign did not open.");
+            if (Ui.Visible(Map)) yield return Ui.Click(Map + "/closeButton");
+            yield break;
+        }
+
+        yield return Ui.Click(Campaign + "/dailyMissionsButton", 2f);
+        if (!Ui.Visible(DailyMissions))
+        {
+            Logger.Warning("[Dungeon] Daily missions did not open.");
+            if (Ui.Visible(Map)) yield return Ui.Click(Map + "/closeButton");
+            yield break;
+        }
+
+        var reset = new Firebot.GameModel.Primitives.GameText(ResetTimer).Time;
+        var outcome = DungeonVisitOutcome.AllDone;
+        if (Ui.Visible(Section + "/locked") || !Ui.Clickable(Section + "/openButton"))
+        {
+            var stars = Ui.Text(Section + "/locked/reqText").TrimStart('x', 'X').Trim();
+            Logger.Info(stars.Length > 0
+                ? $"[Dungeon] Dungeon missions unlock at {stars} campaign stars; checking again after the daily reset."
+                : "[Dungeon] Dungeon missions are not unlocked yet; checking again after the daily reset.");
+            outcome = DungeonVisitOutcome.Locked;
+        }
+        else
+        {
+            yield return Ui.Click(Section + "/openButton", 2f);
+            if (!Ui.Visible(Grid))
+            {
+                Logger.Warning("[Dungeon] Dungeon missions did not open; trying again later.");
+                outcome = DungeonVisitOutcome.Unresolved;
+            }
+
+            var started = Time.unscaledTime;
+            var now = DateTime.Now;
+            foreach (var expired in LostUntil.Where(p => p.Value <= now).Select(p => p.Key).ToList())
+                LostUntil.Remove(expired);
+            // Dungeons lost on an earlier visit wait for their retry time; the rest are fought once each.
+            var tried = new HashSet<string>(LostUntil.Keys);
+            var won = 0;
+            while (outcome == DungeonVisitOutcome.AllDone)
+            {
+                if (!Ui.Visible(Grid)) break;
+                var missions = Ui.VisibleChildren(Grid).Where(m => m.name.StartsWith("dungeonMission")).ToList();
+                var keys = missions.Select(m =>
+                {
+                    var title = Ui.Text(m.Find("title"));
+                    return title.Length > 0 ? title : m.name;
+                }).ToList();
+                var index = DungeonMissionPolicy.PickNext(keys,
+                    missions.Select(m => Ui.Clickable(m.Find("fightButton"))).ToList(), tried);
+                if (index < 0) break;
+                if (Time.unscaledTime - started >= VisitSeconds)
+                {
+                    // Even after a loss: the dungeons not tried yet come next, a minute from now.
+                    outcome = DungeonVisitOutcome.OutOfTime;
+                    break;
+                }
+
+                var name = keys[index];
+                tried.Add(name);
+                yield return Ui.Click(missions[index].Find("fightButton"), 1.5f, $"dungeon fight: {name}");
+                bool? result = null;
+                yield return Ui.FinishBattle(r => result = r);
+                if (result == null)
+                {
+                    Logger.Warning($"[Dungeon] {name}: battle result was not resolved; closing and retrying shortly.");
+                    outcome = DungeonVisitOutcome.Unresolved;
+                    break;
+                }
+
+                if (result == false)
+                {
+                    LostUntil[name] = DungeonMissionPolicy.LostRetryAt(DateTime.Now, reset);
+                    Logger.Info($"[Dungeon] Lost {name}; trying it again at {LostUntil[name]:HH:mm}.");
+                    continue;
+                }
+
+                won++;
+                Logger.Info($"[Dungeon] Won {name}.");
+                yield return Ui.CloseRewards();
+                yield return new WaitForSeconds(1.5f);
+            }
+
+            if (outcome == DungeonVisitOutcome.AllDone && LostUntil.Count > 0) outcome = DungeonVisitOutcome.Lost;
+            if (outcome == DungeonVisitOutcome.AllDone)
+                Logger.Info(won > 0
+                    ? $"[Dungeon] Dungeon missions done for today ({won} won)."
+                    : "[Dungeon] No dungeon missions left to fight today.");
+        }
+
+        NextRunTime = DungeonMissionPolicy.NextRun(DateTime.Now, outcome, reset,
+            LostUntil.Count > 0 ? LostUntil.Values.Min() : default);
+        if (outcome is DungeonVisitOutcome.AllDone or DungeonVisitOutcome.Locked or DungeonVisitOutcome.Lost)
+            Logger.Debug($"[Dungeon] Next check at {NextRunTime:HH:mm}.");
+
+        if (Ui.Visible(List)) yield return Ui.Click(List + "/bg/closeButton");
+        if (Ui.Visible(DailyMissions)) yield return Ui.Click(DailyMissions + "/bg/closeButton");
+        if (Ui.Visible(Map)) yield return Ui.Click(Map + "/closeButton");
+    }
+}
+
 public class OracleBlessingsTask : BotTask
 {
     public override GameFeature RequiredFeature => GameFeature.Oracle;
@@ -1115,15 +1254,44 @@ public class OracleBlessingsTask : BotTask
     private const string List = O + "/submenus/bg/blessingsSubmenu/blessings";
     private const string Preview = P.Popups + "/OracleBlessingPreview/bg";
     private const string Bless = Preview + "/darkBlueFrame/buttonRect/buyUpgradeButton";
+    private const string LevelText = Preview + "/darkBlueFrame/upgradeLevelText";
+    private const int FocusBatch = 10;
+    private const int BalanceVisitLimit = 30;
     private MelonPreferences_Entry<string> _priority;
+    private MelonPreferences_Entry<bool> _onlyListed;
+    private MelonPreferences_Entry<string> _mode;
+    private bool _modeWarned;
 
     public override int MinimumLevel => LevelRequirements.Oracle;
 
     protected override void OnConfigure(MelonPreferences_Category c)
     {
         _priority = c.CreateEntry("priority", RecommendedOrders.Oracle,
-            "Priority", "Blessings to fill in order. Change the list to suit your party; unlisted blessings follow.");
+            "Priority", "Blessings to fill in order. Change the list to suit your party.");
         RecommendedOrders.Adopt(c, _priority);
+        _onlyListed = c.CreateEntry("only_listed", true, "Only Listed Blessings",
+            "On: blessings missing from Priority are never bought. Off: they follow the listed ones.");
+        _mode = c.CreateEntry("priority_mode", OracleBlessingPolicy.Focus, "Blessing Strategy",
+            "Focus first fills each listed blessing in order. Balance raises the lowest-level listed one first.");
+    }
+
+    private enum Outcome
+    {
+        Advance,
+        MoreToBuy,
+        Hold,
+        Abort
+    }
+
+    private OracleBlessingMode Mode()
+    {
+        var mode = OracleBlessingPolicy.Mode(_mode?.Value, out var valid);
+        if (!valid && !_modeWarned)
+        {
+            _modeWarned = true;
+            Logger.Warning($"[Oracle] Unknown Blessing Strategy '{_mode?.Value}'; using Focus first.");
+        }
+        return mode;
     }
 
     public override IEnumerator Execute()
@@ -1167,76 +1335,167 @@ public class OracleBlessingsTask : BotTask
         UpgradeNames.Flush();
 
         var order = (_priority.Value ?? "").Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
-        foreach (var blessing in known.OrderBy(item => PriorityTier.Rank(order, item.name)))
-        {
-            if (!Ui.Clickable(blessing.tile)) continue;
-            if (Ui.Visible(Preview))
-            {
-                Logger.Warning("[Oracle] A previous preview is still open; lower tiers were left untouched.");
-                break;
-            }
-            yield return Ui.Click(blessing.tile, 1.2f);
-            if (!Ui.Visible(Preview))
-            {
-                Logger.Warning($"[Oracle] {blessing.name}: preview did not open; lower tiers were left untouched.");
-                break;
-            }
-            var actualName = Ui.Text(Preview + "/darkBlueFrame/upgradeName");
-            if (!UpgradeNames.Matches(blessing.tile, scope, blessing.name, actualName))
-            {
-                UpgradeNames.Flush();
-                Logger.Warning($"[Oracle] Expected {blessing.name}, found '{actualName}'; reordering before buying.");
-                if (Ui.Visible(Preview)) yield return Ui.Click(Preview + "/closeButton", 0.8f);
-                NextRunTime = DateTime.Now.AddMinutes(2);
-                BubbleQuietUntil = NextRunTime;
-                break;
-            }
-            var levelPath = Preview + "/darkBlueFrame/upgradeLevelText";
-            var count = 0;
-            var failed = false;
-            while (count < 10 && Ui.Clickable(Bless))
-            {
-                var levelBefore = Ui.Text(levelPath);
-                if (string.IsNullOrWhiteSpace(levelBefore))
-                {
-                    Logger.Warning($"[Oracle] {blessing.name}: level unreadable; no purchase attempted.");
-                    failed = true;
-                    break;
-                }
-                var changed = false;
-                yield return Ui.ClickUntil(Ui.Find(Bless),
-                    () => PurchaseObservation.LevelIncreased(levelBefore, Ui.Text(levelPath)),
-                    value => changed = value, $"Oracle blessing: {blessing.name}", 1.5f);
-                if (!changed)
-                {
-                    Logger.Warning($"[Oracle] Stopping {blessing.name}: blessing level did not increase.");
-                    failed = true;
-                    break;
-                }
-                count++;
-            }
-
-            if (!Ui.Visible(Preview))
-            {
-                Logger.Warning($"[Oracle] {blessing.name}: preview closed unexpectedly; lower tiers were left untouched.");
-                break;
-            }
-            var finalLevel = Ui.Text(levelPath);
-            var maxed = NodeBuyer.IsMaxed(finalLevel);
-            var available = Ui.Visible(Bless);
-            var missingControl = Ui.Find(Bless) == null;
-            var stillClickable = Ui.Clickable(Bless);
-            yield return Ui.Click(Preview + "/closeButton", 0.8f);
-            if (failed || string.IsNullOrWhiteSpace(finalLevel) || (!maxed && (available || missingControl)))
-            {
-                NextRunTime = DateTime.Now.AddMinutes(count >= 10 && stillClickable ? 2 : 60);
-                BubbleQuietUntil = NextRunTime;
-                Logger.Info($"[Oracle] Holding at {blessing.name}; lower tiers stay untouched.");
-                break;
-            }
-        }
+        var allowed = OracleBlessingPolicy.Allowed(order, known.Select(item => item.name).ToList(),
+            _onlyListed?.Value != false);
+        if (allowed.Count == 0)
+            Logger.Info("[Oracle] No blessings are listed in Priority; none were bought.");
+        else if (Mode() == OracleBlessingMode.Balanced)
+            yield return BuyBalanced(known, allowed, scope);
+        else
+            yield return BuyFocused(known, allowed, scope);
 
         yield return Ui.Click(O + "/closeButton");
+    }
+
+    private IEnumerator BuyFocused(List<(Transform tile, string name)> known, List<int> allowed, string scope)
+    {
+        foreach (var index in allowed)
+        {
+            var blessing = known[index];
+            var outcome = Outcome.Abort;
+            yield return BuyOne(blessing, scope, FocusBatch, (result, _, _) => outcome = result);
+            if (outcome == Outcome.Advance) continue;
+            if (outcome is Outcome.Hold or Outcome.MoreToBuy)
+            {
+                NextRunTime = DateTime.Now.AddMinutes(outcome == Outcome.MoreToBuy ? 2 : 60);
+                BubbleQuietUntil = NextRunTime;
+                Logger.Info($"[Oracle] Holding at {blessing.name}; lower tiers stay untouched.");
+            }
+            break;
+        }
+    }
+
+    /// <summary>
+    ///     One level at a time on the lowest-level listed blessing (ties: higher priority). When that one cannot be
+    ///     afforded the bot waits for glyphs instead of raising a higher one, so the levels stay even.
+    /// </summary>
+    private IEnumerator BuyBalanced(List<(Transform tile, string name)> known, List<int> allowed, string scope)
+    {
+        var levels = known.Select(item =>
+            OracleBlessingPolicy.Level(Ui.Text(item.tile.Find("blessingLevelBg/blessingLevel")))).ToList();
+        var finished = new HashSet<int>();
+        var bought = 0;
+        while (true)
+        {
+            var index = OracleBlessingPolicy.NextBalanced(levels, allowed, finished);
+            if (index < 0) break;
+            if (bought >= BalanceVisitLimit)
+            {
+                NextRunTime = DateTime.Now.AddMinutes(2);
+                BubbleQuietUntil = NextRunTime;
+                Logger.Info($"[Oracle] Balance: {bought} levels bought this visit; continuing in 2 minutes.");
+                break;
+            }
+
+            var blessing = known[index];
+            var outcome = Outcome.Abort;
+            var count = 0;
+            int? level = null;
+            yield return BuyOne(blessing, scope, 1, (result, n, after) =>
+            {
+                outcome = result;
+                count = n;
+                level = after;
+            });
+            bought += count;
+            if (level.HasValue) levels[index] = level;
+            else if (count > 0 && levels[index].HasValue) levels[index] += count;
+
+            if (outcome == Outcome.Advance)
+            {
+                finished.Add(index);
+                continue;
+            }
+            if (outcome == Outcome.MoreToBuy) continue;
+            if (outcome == Outcome.Hold)
+            {
+                NextRunTime = DateTime.Now.AddMinutes(60);
+                BubbleQuietUntil = NextRunTime;
+                Logger.Info($"[Oracle] Balance: waiting for glyphs for {blessing.name} " +
+                            $"(level {levels[index]?.ToString() ?? "?"}); the others wait so levels stay even.");
+            }
+            break;
+        }
+    }
+
+    /// <summary>
+    ///     Opens one blessing and buys up to <paramref name="limit" /> levels. Advance: maxed, capped by a
+    ///     requirement or not clickable. MoreToBuy: the limit was reached and the next level is affordable.
+    ///     Hold: the next level is not affordable or a purchase failed. Abort: the screen is not as expected.
+    /// </summary>
+    private IEnumerator BuyOne((Transform tile, string name) blessing, string scope, int limit,
+        Action<Outcome, int, int?> done)
+    {
+        if (!Ui.Clickable(blessing.tile))
+        {
+            done(Outcome.Advance, 0, null);
+            yield break;
+        }
+        if (Ui.Visible(Preview))
+        {
+            Logger.Warning("[Oracle] A previous preview is still open; lower tiers were left untouched.");
+            done(Outcome.Abort, 0, null);
+            yield break;
+        }
+        yield return Ui.Click(blessing.tile, 1.2f);
+        if (!Ui.Visible(Preview))
+        {
+            Logger.Warning($"[Oracle] {blessing.name}: preview did not open; lower tiers were left untouched.");
+            done(Outcome.Abort, 0, null);
+            yield break;
+        }
+        var actualName = Ui.Text(Preview + "/darkBlueFrame/upgradeName");
+        if (!UpgradeNames.Matches(blessing.tile, scope, blessing.name, actualName))
+        {
+            UpgradeNames.Flush();
+            Logger.Warning($"[Oracle] Expected {blessing.name}, found '{actualName}'; reordering before buying.");
+            if (Ui.Visible(Preview)) yield return Ui.Click(Preview + "/closeButton", 0.8f);
+            NextRunTime = DateTime.Now.AddMinutes(2);
+            BubbleQuietUntil = NextRunTime;
+            done(Outcome.Abort, 0, null);
+            yield break;
+        }
+        var count = 0;
+        var failed = false;
+        while (count < limit && Ui.Clickable(Bless))
+        {
+            var levelBefore = Ui.Text(LevelText);
+            if (string.IsNullOrWhiteSpace(levelBefore))
+            {
+                Logger.Warning($"[Oracle] {blessing.name}: level unreadable; no purchase attempted.");
+                failed = true;
+                break;
+            }
+            var changed = false;
+            yield return Ui.ClickUntil(Ui.Find(Bless),
+                () => PurchaseObservation.LevelIncreased(levelBefore, Ui.Text(LevelText)),
+                value => changed = value, $"Oracle blessing: {blessing.name}", 1.5f);
+            if (!changed)
+            {
+                Logger.Warning($"[Oracle] Stopping {blessing.name}: blessing level did not increase.");
+                failed = true;
+                break;
+            }
+            count++;
+        }
+
+        if (!Ui.Visible(Preview))
+        {
+            Logger.Warning($"[Oracle] {blessing.name}: preview closed unexpectedly; lower tiers were left untouched.");
+            done(Outcome.Abort, count, null);
+            yield break;
+        }
+        var finalLevel = Ui.Text(LevelText);
+        var maxed = NodeBuyer.IsMaxed(finalLevel);
+        var available = Ui.Visible(Bless);
+        var missingControl = Ui.Find(Bless) == null;
+        var stillClickable = Ui.Clickable(Bless);
+        yield return Ui.Click(Preview + "/closeButton", 0.8f);
+        var level = OracleBlessingPolicy.Level(finalLevel);
+        if (failed || string.IsNullOrWhiteSpace(finalLevel) || (!maxed && (available || missingControl)))
+            done(!failed && count >= limit && stillClickable ? Outcome.MoreToBuy : Outcome.Hold, count, level);
+        else
+            done(Outcome.Advance, count, level);
     }
 }
 

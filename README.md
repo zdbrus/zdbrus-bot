@@ -73,13 +73,13 @@ Talents follow a staged plan first (F1 > Talents > Guide plan; clear it to use o
 | Area | Automated |
 |------|-----------|
 | **Daily** | Daily rewards, check-in, free shop items, free Mystery Box, mail rewards, daily and weekly quests, battle pass free rewards (skips empty-track scans), opens eligible chests and free Mystery Boxes (keeps the ones you choose) |
-| **Town** | Firestone research (your priority order), meteorite research, alchemist, Oracle rituals and blessings, engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, emblem chests), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
+| **Town** | Firestone research (your priority order), meteorite research, alchemist, Oracle rituals and blessings (only the blessings you tick, by priority or kept level with each other), engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, emblem chests), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
 | **Guild** | Expeditions, free pickaxes, guild crystal, Chaos Rift (collects the last boss reward from mail, buys supplies, does the holy upgrades and Forbidden Knowledge, then hits last; eclipse stones, tomes and the guardians you choose are settings), personal tree, hero awakening, forbidden knowledge |
-| **Map** | Map missions (claims, free speedups, skips when every squad is busy), Warfront loot, Liberation missions once a day after reset (Easy 1 star, Normal 2 stars, both, current, or every unlocked difficulty) |
+| **Map** | Map missions (claims, free speedups, skips when every squad is busy; shortest first, longest first, or keep a few long missions running and fill the rest shortest first), Warfront loot, Liberation missions once a day after reset (Easy 1 star, Normal 2 stars, both, current, or every unlocked difficulty), Dungeon missions once a day after reset |
 | **Battle** | Arena (chooses the lowest readable opponent power within your limit and verifies the preview), war machine levels and blueprints for any machines you pick or your active squad, switches to your arena squad for arena fights and back, clicks coal miners and double-beer dragons the moment they appear |
 | **Events** | Event rewards on every tab (mini event challenges, Decorated Heroes, New Player event), seasonal exchange shops (e.g. pumpkins for pickaxes and chests) |
 | **Character** | Spends talent points the moment you earn them (and saves them) |
-| **Progress** | Retries the stage boss after a lost fight; optional Stage Fallback steps back the configured distance after a lost boss or one stage when a wave takes too long to clear; repeated attempts at one stage can trigger a free prestige |
+| **Progress** | Retries the stage boss after a lost fight (leaving a boss fight yourself is not counted as a loss); optional Stage Fallback steps back the configured distance after a lost boss or one stage when a wave takes too long to clear; repeated attempts at one stage can trigger a free prestige |
 | **Prestige** | Free Temple prestige when growth efficiency drops, after repeated boss attempts at one stage, or when the fallback stall timer expires; status and controls have their own F1 tab |
 
 Mystery Box claims are retried if the offer or claim cannot be confirmed. Opening boxes requires a
