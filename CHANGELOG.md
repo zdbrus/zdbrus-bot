@@ -1,5 +1,8 @@
 ﻿# Changelog
 
+## 0.7.92 (2026-12-04)
+- **Scarab opens Pharaoh's Vault after earning coins (issue #12).** A separate scheduled vault task no longer postpones the Scarab task's end-of-run vault check; newly earned coins are used immediately. When Scarab has nothing to spend, the separate vault schedule still prevents an unnecessary Tavern visit.
+
 ## 0.7.91 (2026-12-03)
 - **Dungeon missions are automated (issue #17).** Map > Campaign > Daily missions > Dungeon: the bot fights every dungeon that is open once a day after the reset (F1 > Battle > Dungeon Missions, off by default). A lost dungeon is tried again 4 hours later or after the reset. While dungeons are still locked (70 campaign stars) it says so once a day and waits.
 - **New Map mission priority: "Long, then short" (issue #12).** It keeps a set number of long missions running (F1 > Battle > Map Missions > Long Missions Running, default 2, at least Long Mission Minutes, default 90) and fills the other squads shortest first. An unknown priority value now falls back to Shorter first.

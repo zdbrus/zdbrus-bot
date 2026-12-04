@@ -92,6 +92,7 @@ internal static class Program
             Test("awakening Auto respects every supported batch size", AutoPlayTests.AwakeningBatches);
             Test("native Auto rejects unconfirmed purchases and releases on cancellation", AutoPlayTests.AutoSafety);
             Test("Scarab x1 spins enforce token boundaries before native requests", AutoPlayTests.ScarabBoundaries);
+            Test("Scarab checks newly earned coins for the vault after spinning", AutoPlayTests.ScarabVaultScheduling);
             Test("navigation keeps only the compatible hub and never a popup", AutoPlayTests.Navigation);
             Test("uncapped spending modes preserve the player's choice", UncappedUpgradeModes);
             Test("war-machine blueprint priorities preserve order and currency decisions", WarMachineBlueprints);

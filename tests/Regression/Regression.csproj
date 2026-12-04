@@ -17,6 +17,7 @@
     <Compile Include="..\..\src\Core\PlayerStats.cs" Link="PlayerStats.cs" />
     <Compile Include="..\..\src\Core\BossAttemptTracker.cs" Link="BossAttemptTracker.cs" />
     <Compile Include="..\..\src\Core\ScarabSpinPolicy.cs" Link="ScarabSpinPolicy.cs" />
+    <Compile Include="..\..\src\Core\ScarabVaultPolicy.cs" Link="ScarabVaultPolicy.cs" />
     <Compile Include="..\..\src\Core\PriorityTier.cs" Link="PriorityTier.cs" />
     <Compile Include="..\..\src\Core\BattlePassPolicy.cs" Link="BattlePassPolicy.cs" />
     <Compile Include="..\..\src\Core\LiberationDifficultyPolicy.cs" Link="LiberationDifficultyPolicy.cs" />

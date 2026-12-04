@@ -389,7 +389,7 @@ public class ScarabGameTask : BotTask
     {
         if (Ui.Visible(S) || Ui.Visible(V)) return false;
 
-        var vault = _vault.Value && !DedicatedVaultTaskEnabled;
+        var vault = ScarabVaultPolicy.ShouldCheck(_vault.Value, DedicatedVaultTaskEnabled, afterScarabPlay: false);
         var noble = _play.Value ? Balance(Il2Cpp.CurrencyCode.NoblesToken) : 0;
         var pharaoh = _play.Value && _allowPharaoh.Value ? Balance(Il2Cpp.CurrencyCode.PharaohsToken) : 0;
         var coins = vault ? Balance(Il2Cpp.CurrencyCode.AncientCoin) : 0;
@@ -431,7 +431,8 @@ public class ScarabGameTask : BotTask
             OnStopped();
         }
 
-        if (_vault.Value && !DedicatedVaultTaskEnabled && Ui.Clickable(H + "/actionButtons/pharaohVault"))
+        if (ScarabVaultPolicy.ShouldCheck(_vault.Value, DedicatedVaultTaskEnabled, afterScarabPlay: true) &&
+            Ui.Clickable(H + "/actionButtons/pharaohVault"))
         {
             yield return Ui.Click(H + "/actionButtons/pharaohVault", 1.5f);
             yield return PharaohsVaultTask.OpenAvailableVaults();
