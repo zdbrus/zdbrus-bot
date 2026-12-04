@@ -386,6 +386,16 @@ internal static class AutoPlayTests
             "Changed native currency was not blocked before its roll sequence.");
     }
 
+    public static void ScarabVaultScheduling()
+    {
+        Check(!ScarabVaultPolicy.ShouldCheck(true, true, afterScarabPlay: false),
+            "The dedicated vault task did not suppress the idle Scarab balance check.");
+        Check(ScarabVaultPolicy.ShouldCheck(true, true, afterScarabPlay: true),
+            "The dedicated vault schedule deferred the post-Scarab vault check.");
+        Check(!ScarabVaultPolicy.ShouldCheck(false, false, afterScarabPlay: true),
+            "The post-Scarab vault setting was ignored.");
+    }
+
     public static void Navigation()
     {
         Check(TaskNavigation.HubFor("AwakenHeroesTask") == TaskHub.Guild, "Awakening lost its guild route.");
