@@ -15,6 +15,14 @@ internal static class UpdateCheck
 {
     public const string ReleasesUrl = "https://github.com/zdbrus/zdbrus-bot/releases/latest";
 
+    // The updater runs PowerShell and installs the Windows (IL2CPP) DLL, so the Mono (macOS)
+    // build never starts it and reports Auto Update as off.
+#if MONO
+    private static readonly bool Supported = false;
+#else
+    private static readonly bool Supported = true;
+#endif
+
     public static UpdateStatus Status { get; private set; } = UpdateStatus.Disabled;
     public static string Newer { get; private set; }
 
@@ -98,7 +106,7 @@ try {
 
     public static void Tick()
     {
-        if (!BotSettings.AutoUpdate)
+        if (!Supported || !BotSettings.AutoUpdate)
         {
             StopProbe();
             Status = UpdateStatus.Disabled;
@@ -215,6 +223,8 @@ try {
     /// <summary>Starts the helper that outlives the game: it can close a game that hangs on exit and install updates.</summary>
     public static void ScheduleOnExit(bool install, int forceAfterSeconds, bool early = false)
     {
+        if (!Supported) return;
+
         try
         {
             // The early helper already installs when the game ends; the helper started at quit only forces a hung
