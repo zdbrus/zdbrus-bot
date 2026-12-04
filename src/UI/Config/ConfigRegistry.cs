@@ -94,7 +94,9 @@ internal static class ConfigRegistry
         ["auto_upgrade/every_seconds"] = new NumberRange(1f, 600f, true),
         ["boss_retry/every_minutes"] = new NumberRange(1f, 60f, true),
         ["boss_retry/fallback_stages"] = new NumberRange(1f, 20f, true),
-        ["boss_retry/fallback_seconds"] = new NumberRange(0f, 14400f, true)
+        ["boss_retry/fallback_seconds"] = new NumberRange(0f, 14400f, true),
+        ["map_missions/long_mission_count"] = new NumberRange(0f, MissionOrderPolicy.LongCountMax, true),
+        ["map_missions/long_mission_minutes"] = new NumberRange(0f, MissionOrderPolicy.LongMinutesMax, true)
     };
 
     /// <summary>
@@ -131,6 +133,11 @@ internal static class ConfigRegistry
             new ConfigChoice("balanced", "Balance"),
             new ConfigChoice("focus", "Focus first")
         },
+        ["oracle_blessings/priority_mode"] = new[]
+        {
+            new ConfigChoice(OracleBlessingPolicy.Focus, "Focus first"),
+            new ConfigChoice(OracleBlessingPolicy.Balanced, "Balance")
+        },
         ["magic_quarters/guardian_index"] = new[]
         {
             new ConfigChoice("0", "Vermilion"),
@@ -141,7 +148,8 @@ internal static class ConfigRegistry
         ["map_missions/mission_time_order"] = new[]
         {
             new ConfigChoice("asc", "Shorter first"),
-            new ConfigChoice("desc", "Longer first")
+            new ConfigChoice("desc", "Longer first"),
+            new ConfigChoice("long", "Long, then short")
         },
         ["temple_prestige/stall_minutes"] = new[]
         {
@@ -511,6 +519,19 @@ internal static class ConfigRegistry
             "Bosses and farming are not timed. 0 = only after a lost boss.\n" +
             "Allowed range: 0 to 14400. Default: 60.",
 
+        ["map_missions/mission_time_order"] =
+            "Shorter first is the guide's advice.\n" +
+            "Long, then short keeps Long Missions Running of the longest\n" +
+            "missions going and fills the other squads shortest first.",
+
+        ["map_missions/long_mission_count"] =
+            "With Long, then short: how many long missions to keep running.\n" +
+            "Other squads take the shortest missions. Range: 0 to 10. Default: 2.",
+
+        ["map_missions/long_mission_minutes"] =
+            "With Long, then short: the shortest mission that counts as long,\n" +
+            "in minutes. Range: 0 to 1440. Default: 90 (1h 30m).",
+
         ["temple_prestige/check_minutes"] =
             "How often the bot reads the stage to decide on a prestige.\n" +
             "The temple opens only when a trigger is close. Range: 1 to 60.",
@@ -533,6 +554,10 @@ internal static class ConfigRegistry
         ["liberation_missions/difficulty"] =
             "Easy (1 star), Normal (2 stars), both, the difficulty your campaign is on, or every unlocked one.\n" +
             "The campaign goes back to the difficulty you had afterwards.",
+
+        ["dungeon_missions/enabled"] =
+            "Fights the daily Dungeon missions (Map > Campaign > Daily missions). They unlock at 70 campaign stars.\n" +
+            "A lost dungeon is tried again 4 hours later or after the daily reset.",
 
         ["magic_quarters/keep_strange_dust"] =
             "Strange Dust Enlightenment will not touch.\n" +
@@ -578,6 +603,15 @@ internal static class ConfigRegistry
         ["oracle_blessings/priority"] =
             "Numbers show priority; tap to toggle.\n" +
             "Fate first once unlocked, then Guardian power.",
+
+        ["oracle_blessings/only_listed"] =
+            "On: blessings left out of Priority are never bought.\n" +
+            "Off: they are bought after the listed ones. Default: on.",
+
+        ["oracle_blessings/priority_mode"] =
+            "Focus first fills each listed blessing in order.\n" +
+            "Balance levels up the lowest listed blessing first and waits\n" +
+            "for glyphs rather than skip ahead. Default: Focus first.",
 
         ["firebot_settings/enable_all_on_launch"] =
             "At each game launch, turns on Auto Start, AutoUpgrade,\n" +

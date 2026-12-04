@@ -1217,6 +1217,9 @@ public class BossRetryTask : BotTask
     private const string BossTimer = StageProgression + "/bossTimerProgressBarBg";
     private const string GoBackStage = StageProgression + "/goBackStage";
     private const string GoForthStage = StageProgression + "/goForthStage";
+    private const string LeaveTop = StageProgression + "/leaveBossButton";
+    private const string LeaveSide = P.Battle + "/leftSideUI/leaveBossButton";
+    private const float LeaveSearchSeconds = 30f;
     private const float SampleIntervalSeconds = 0.25f;
     private const float FullScanIntervalSeconds = 2f;
     private const int StageLogSeconds = 10;
@@ -1252,6 +1255,11 @@ public class BossRetryTask : BotTask
     private bool _fightMissingLogged;
     private readonly MenuButtonWatch _covered = new();
     private bool _movedFightLogged;
+    private int _leaveHookedId;
+    private float _nextLeaveHookAt;
+    private float _nextLeaveSearchAt;
+    private bool _leaveHookFailed;
+    private UnityEngine.Events.UnityAction _leaveAction;
     protected override bool EnabledByDefault => true;
 
     /// <summary>Pressing "Boss" works with a menu open, so the player's screen is never closed for it.</summary>
@@ -1313,6 +1321,62 @@ public class BossRetryTask : BotTask
 
         WatchBossFight(stageKnown, stage, bossFight, now);
         TimeWave(stageKnown, stage, bossFight, now);
+        HookLeaveButton();
+    }
+
+    /// <summary>
+    ///     Listens to the game's "Leave" button. Leaving a boss fight looks just like losing it (the stage stays and
+    ///     "Boss" comes back up), so a fight the player left made the bot fall back (issue #12). The bot never presses
+    ///     Leave itself, so a press is always the player.
+    /// </summary>
+    private void HookLeaveButton()
+    {
+        if (_leaveHookFailed || Time.unscaledTime < _nextLeaveHookAt) return;
+        _nextLeaveHookAt = Time.unscaledTime + FullScanIntervalSeconds;
+        try
+        {
+            var leave = Ui.Find(LeaveTop) ?? Ui.Find(LeaveSide) ?? SearchLeaveButton();
+            if (leave == null || !leave.TryGetComponent(out Button button)) return;
+            // Removed and added again each time, so the listener comes back if the game resets the button's listeners.
+            if (_leaveAction == null) _leaveAction = (Action)OnLeavePressed;
+            button.onClick.RemoveListener(_leaveAction);
+            button.onClick.AddListener(_leaveAction);
+            var id = button.GetInstanceID();
+            if (id == _leaveHookedId) return;
+            _leaveHookedId = id;
+            Logger.Debug($"[Boss Retry] Watching the game's Leave button ('{(leave.parent != null ? leave.parent.name + "/" : "")}{leave.name}').");
+        }
+        catch (Exception e)
+        {
+            _leaveHookFailed = true;
+            Logger.Warning($"[Boss Retry] Could not watch the game's Leave button, so leaving a boss fight yourself " +
+                           $"may count as a lost boss. {e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    private Transform SearchLeaveButton()
+    {
+        if (Time.unscaledTime < _nextLeaveSearchAt) return null;
+        _nextLeaveSearchAt = Time.unscaledTime + LeaveSearchSeconds;
+        var root = Ui.Find(P.Battle);
+        if (root == null) return null;
+        foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            if (t != null && t.name == "leaveBossButton") return t;
+        return null;
+    }
+
+    private void OnLeavePressed()
+    {
+        try
+        {
+            _watch.PlayerLeft();
+            _lastAttemptStage = 0;
+            Logger.Debug($"[Boss Retry] Leave pressed during the boss fight at stage {_watch.Stage}.");
+        }
+        catch
+        {
+            // A game callback: never let it throw into the game's button handler.
+        }
     }
 
     private void StopSampling()
@@ -1394,11 +1458,14 @@ public class BossRetryTask : BotTask
         {
             BossResult.Beaten => $"boss beaten (now at stage {stageNow}).",
             BossResult.NotBeaten => "boss not beaten.",
+            BossResult.Left => "you left the fight, so it does not count as a lost boss.",
             _ => $"result unknown; the stage is now {stageNow}."
         };
-        if (attempt > 0 || result == BossResult.NotBeaten || stage == _climbedToStage) Logger.Info(line);
+        if (attempt > 0 || result is BossResult.NotBeaten or BossResult.Left || stage == _climbedToStage)
+            Logger.Info(line);
         else Logger.Debug(line);
         if (stage == _climbedToStage) _climbedToStage = 0;
+        if (result == BossResult.Left && attempt > 0) BossAttemptTracker.Forget(stage);
 
         if (result == BossResult.NotBeaten && _fallback?.Value == true &&
             (attempt > 0 || PlayerStats.TryGetMaxStage(out var max) && stage >= max))

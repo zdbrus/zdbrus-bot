@@ -54,7 +54,7 @@ internal static class UiContentBuilder
             "exoticmerchant", "tavern", "scarab", "pharaoh" }),
         ("Guild", new[] { "expedition", "freepickaxes", "arcanecrystal", "chaosrift", "personaltree", "awakenheroes",
             "forbiddenknowledge" }),
-        ("Battle", new[] { "mapmissions", "warfront", "liberation", "arena", "warmachine", "bossretry" }),
+        ("Battle", new[] { "mapmissions", "warfront", "liberation", "arena", "warmachine", "bossretry", "dungeon" }),
         ("Events", new[] { "event" }),
         ("Progress", new[] { "talents" }),
         ("Other", new string[0])

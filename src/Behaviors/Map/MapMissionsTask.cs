@@ -19,6 +19,9 @@ public class MapMissionsTask : BotTask
     public override GameFeature RequiredFeature => GameFeature.WorldMap;
 
     private MelonPreferences_Entry<string> _timeOrder;
+    private MelonPreferences_Entry<int> _longCount;
+    private MelonPreferences_Entry<int> _longMinutes;
+    private bool _invalidOrderLogged;
 
     protected override string NotificationPath => Paths.BattleLoc.NotificationsLoc.MapMissionsBtn;
     protected override bool UseScheduledTime => true;
@@ -31,8 +34,17 @@ public class MapMissionsTask : BotTask
             "mission_time_order",
             "asc",
             "Priority",
-            "Sort missions by time required. Use 'asc' (shorter first, the guide's advice) or 'desc' (longer first)."
+            "Sort missions by time required. Use 'asc' (shorter first, the guide's advice), 'desc' (longer first) " +
+            "or 'long' (keep Long Missions Running of the longest missions going, then shorter first)."
         );
+        _longCount = category.CreateEntry("long_mission_count", MissionOrderPolicy.LongCountDefault,
+            "Long Missions Running",
+            "With priority 'long': how many long missions to keep running. The rest of your squads take the " +
+            $"shortest missions. 0 to {MissionOrderPolicy.LongCountMax}. Default: {MissionOrderPolicy.LongCountDefault}.");
+        _longMinutes = category.CreateEntry("long_mission_minutes", MissionOrderPolicy.LongMinutesDefault,
+            "Long Mission Minutes",
+            "With priority 'long': the shortest time, in minutes, that counts as a long mission. " +
+            $"0 to {MissionOrderPolicy.LongMinutesMax}. Default: {MissionOrderPolicy.LongMinutesDefault}.");
         // 0.7.63: the guide runs short missions first. Move players still on the old default once.
         if (BotSettings.TryMarkGuideOrderAdopted("map_missions/mission_time_order@aurora-2026-11"))
         {
@@ -109,8 +121,24 @@ public class MapMissionsTask : BotTask
         DateTime? retry = null;
         if (free > 0)
         {
-            foreach (var mission in ScanMissions(m => !m.IsActive && !m.IsCompleted, true).ToList())
+            var mode = Mode();
+            var longCount = Math.Clamp(_longCount?.Value ?? MissionOrderPolicy.LongCountDefault, 0,
+                MissionOrderPolicy.LongCountMax);
+            var longMinutes = Math.Clamp(_longMinutes?.Value ?? MissionOrderPolicy.LongMinutesDefault, 0,
+                MissionOrderPolicy.LongMinutesMax);
+            var longRunning = mode == MissionOrderPolicy.LongFirst ? CountLongRunning(longMinutes) : 0;
+            if (mode == MissionOrderPolicy.LongFirst)
+                Debug($"Long missions ({longMinutes}+ min) running: {longRunning} of {longCount}.");
+            var scannedAt = DateTime.Now;
+            var pending = ScanMissions(m => !m.IsActive && !m.IsCompleted)
+                .Select(m => (Pin: m, Duration: m.TimeRequired - scannedAt)).ToList();
+            while (pending.Count > 0)
             {
+                var next = MissionOrderPolicy.Next(pending.Select(p => p.Duration).ToList(), mode, longRunning,
+                    longCount, longMinutes);
+                var (mission, duration) = pending[next];
+                pending.RemoveAt(next);
+
                 var available = FreeSquads;
                 if (available < 0)
                 {
@@ -149,6 +177,8 @@ public class MapMissionsTask : BotTask
                 var due = endsAt.AddSeconds(-BotSettings.FreeSpeedupSeconds);
                 if (due < DateTime.Now) due = endsAt;
                 if (endsAt > DateTime.Now && (!earliest.HasValue || due < earliest.Value)) earliest = due;
+                if (mode == MissionOrderPolicy.LongFirst && MissionOrderPolicy.IsLong(duration, longMinutes))
+                    longRunning++;
             }
         }
         else if (free < 0)
@@ -175,32 +205,44 @@ public class MapMissionsTask : BotTask
         yield return MapMission.Close;
     }
 
-    private IEnumerable<MissionPin> ScanMissions(Func<MissionPin, bool> filter = null, bool sortByTime = false)
+    private IEnumerable<MissionPin> ScanMissions(Func<MissionPin, bool> filter = null)
     {
         var missionRoot = new GameElement(Paths.MenusLoc.CanvasLoc.MapLoc.MissionsLoc.PinLoc.Root);
-        var results = missionRoot.GetChildren().Where(root => root.IsVisible())
+        return missionRoot.GetChildren().Where(root => root.IsVisible())
             .SelectMany(parent => parent.GetChildren().Where(child => child.IsVisible()))
             .Select(pin => new MissionPin(parent: pin))
             .Where(mission => filter == null || filter(mission))
             .ToList();
-
-        if (sortByTime)
-            results = IsAscending()
-                ? results.OrderBy(m => m.TimeRequired).ToList()
-                : results.OrderByDescending(m => m.TimeRequired).ToList();
-
-        foreach (var mission in results) yield return mission;
     }
 
-    private bool IsAscending()
+    /// <summary>
+    ///     Running missions at least <paramref name="minutes" /> long. A running mission's pin shows the time left, not
+    ///     its length, so the game's own mission length is used; the time left only when that cannot be read.
+    /// </summary>
+    private int CountLongRunning(int minutes)
     {
-        var value = _timeOrder?.Value?.Trim();
-        if (string.IsNullOrEmpty(value)) return false;
+        var now = DateTime.Now;
+        var count = 0;
+        foreach (var mission in ScanMissions(m => m.IsActive && !m.IsCompleted))
+        {
+            var left = mission.TimeRequired - now;
+            var full = mission.FullDuration;
+            var length = full.HasValue && full.Value >= left - TimeSpan.FromMinutes(1) ? full.Value : left;
+            if (MissionOrderPolicy.IsLong(length, minutes)) count++;
+        }
 
-        if (string.Equals(value, "asc", StringComparison.OrdinalIgnoreCase)) return true;
-        if (string.Equals(value, "desc", StringComparison.OrdinalIgnoreCase)) return false;
+        return count;
+    }
 
-        Debug($"[FAILED] Invalid mission_time_order '{value}'. Using default 'asc'.");
-        return false;
+    private string Mode()
+    {
+        var mode = MissionOrderPolicy.Normalize(_timeOrder?.Value, out var valid);
+        if (!valid && !_invalidOrderLogged && !string.IsNullOrWhiteSpace(_timeOrder?.Value))
+        {
+            _invalidOrderLogged = true;
+            Logger.Warning($"[Map Missions] Unknown priority '{_timeOrder.Value}'; using 'asc' (shorter first).");
+        }
+
+        return mode;
     }
 }

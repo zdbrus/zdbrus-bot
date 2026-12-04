@@ -850,8 +850,10 @@ namespace Firebot.Behaviors.Extra
             public bool Active;
             public bool Completed = false;
             public DateTime Ends;
+            public TimeSpan? Duration;
         }
         public static readonly Dictionary<string, Mission> Missions = new();
+        public static readonly List<string> Started = new();
         public static double Free;
         public static string Selected;
         public static int Starts;
@@ -1107,6 +1109,7 @@ namespace Firebot.GameModel.Features.Map.Missions
         public bool IsActive => Mission.Active;
         public bool IsCompleted => Mission.Completed;
         public DateTime TimeRequired => Mission.Ends;
+        public TimeSpan? FullDuration => Mission.Duration;
         public IEnumerator Select() { MapFixture.Selected = Name; yield break; }
     }
 
@@ -1125,6 +1128,7 @@ namespace Firebot.GameModel.Features.Map.Missions
                 if (MapFixture.StartMode == "success")
                 {
                     MapFixture.Missions[MapFixture.Selected].Active = true;
+                    MapFixture.Started.Add(MapFixture.Selected);
                     MapFixture.Free--;
                 }
                 else if (MapFixture.StartMode == "unreadable") MapFixture.Free = -1;

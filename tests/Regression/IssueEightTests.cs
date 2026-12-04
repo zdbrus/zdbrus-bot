@@ -200,6 +200,29 @@ internal static class IssueEightTests
         Check(watch.Observe(true, 200, true, false, now.AddSeconds(BossFightWatch.GiveUpSeconds), out gaveUp) ==
               BossResult.Pending && gaveUp,
             "A fight with no end was never given up on.");
+
+        // Issue #12 (Odin): pressing the game's Leave button is not a lost boss, so it must not start a fall back.
+        watch.Pressed(300, 1, now);
+        watch.Observe(true, 300, true, false, now.AddSeconds(2), out _);
+        watch.PlayerLeft();
+        Check(watch.Observe(true, 300, false, true, now.AddSeconds(10), out _) == BossResult.Left,
+            "A boss fight the player left with Leave was read as a lost boss.");
+        watch.Pressed(300, 2, now);
+        watch.Observe(true, 300, true, false, now.AddSeconds(2), out _);
+        Check(watch.Observe(true, 300, false, true, now.AddSeconds(60), out _) == BossResult.NotBeaten,
+            "A Leave press from an earlier fight carried over to the next one.");
+        watch.Clear();
+        watch.PlayerLeft();
+        Check(!watch.LeftByPlayer, "A Leave press with no boss fight was remembered.");
+
+        BossAttemptTracker.Reset();
+        BossAttemptTracker.RecordAttempt(300);
+        BossAttemptTracker.RecordAttempt(300);
+        BossAttemptTracker.Forget(300);
+        BossAttemptTracker.Forget(299);
+        Check(BossAttemptTracker.CountAtStage(300) == 1,
+            "A boss fight the player left still counted toward the prestige's boss attempts.");
+        BossAttemptTracker.Reset();
     }
     public static void PickaxesWaitForThreshold()
     {

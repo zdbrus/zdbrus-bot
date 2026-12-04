@@ -21,6 +21,7 @@
     <Compile Include="..\..\src\Core\BattlePassPolicy.cs" Link="BattlePassPolicy.cs" />
     <Compile Include="..\..\src\Core\LiberationDifficultyPolicy.cs" Link="LiberationDifficultyPolicy.cs" />
     <Compile Include="..\..\src\Core\LiberationSchedulePolicy.cs" Link="LiberationSchedulePolicy.cs" />
+    <Compile Include="..\..\src\Core\DungeonMissionPolicy.cs" Link="DungeonMissionPolicy.cs" />
     <Compile Include="..\..\src\Core\PiratePrizeClaimPolicy.cs" Link="PiratePrizeClaimPolicy.cs" />
     <Compile Include="..\..\src\Core\UncappedUpgradePolicy.cs" Link="UncappedUpgradePolicy.cs" />
     <Compile Include="..\..\src\Core\WarMachineBlueprintPolicy.cs" Link="WarMachineBlueprintPolicy.cs" />
@@ -49,6 +50,8 @@
     <Compile Include="..\..\src\UI\Config\ConfigEntry.cs" Link="ConfigEntry.cs" />
     <Compile Include="..\..\src\GameModel\Primitives\CachedGameButton.cs" Link="CachedGameButton.cs" />
     <Compile Include="..\..\src\BotActions\AutoUpgrade.cs" Link="AutoUpgrade.cs" />
+    <Compile Include="..\..\src\Core\MissionOrderPolicy.cs" Link="MissionOrderPolicy.cs" />
+    <Compile Include="..\..\src\Core\OracleBlessingPolicy.cs" Link="OracleBlessingPolicy.cs" />
     <Compile Include="..\..\src\Behaviors\Map\MapMissionsTask.cs" Link="MapMissionsTask.cs" />
     <Compile Include="..\..\src\GameModel\Features\Town\Library\FirestoneResearch\Node.cs" Link="Node.cs" />
     <Compile Include="..\..\src\GameModel\Features\Town\Library\FirestoneResearch\Preview.cs" Link="Preview.cs" />
