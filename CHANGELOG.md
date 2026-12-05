@@ -1,5 +1,9 @@
 ﻿# Changelog
 
+## 0.7.93 (2026-12-05)
+- **Chaos Rift balances holy damage levels (issue #12).** Balance now gives one upgrade at a time to the selected unlocked guardian with the lowest holy upgrade level. Your list breaks ties; the next visit starts from the actual levels, not the top of the list. Focus first is unchanged.
+- **Scarab claims rewards after milestone 20 (issue #12).** The bot now finds the milestone reward screen and collects from the repeatable Claim button. When vault opening is enabled, it checks the vault before leaving so newly earned ancient coins can be used right away.
+
 ## 0.7.92 (2026-12-04)
 - **Scarab opens Pharaoh's Vault after earning coins (issue #12).** A separate scheduled vault task no longer postpones the Scarab task's end-of-run vault check; newly earned coins are used immediately. When Scarab has nothing to spend, the separate vault schedule still prevents an unnecessary Tavern visit.
 

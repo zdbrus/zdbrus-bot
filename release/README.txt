@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.92 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.93 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -50,6 +50,9 @@ Scarab uses Noble's tokens by default. Turn on "Use Pharaoh's Tokens" to allow t
 It presses one x1 spin at a time, checks each native spin's token permission and cost, confirms token use
 before continuing, and never buys tokens or spends gems. With no tokens to use (and no ancient coins
 when it opens the vault) it does not open the Tavern at all.
+Scarab Milestones also collects the repeat reward after milestone 20. It checks the vault before
+leaving if the separate vault task is on or the Scarab task is on with "Open Pharaoh's Vault" enabled.
+With both off, it keeps the coins.
 F1 > Guild > Awaken Heroes > Awaken Amount offers x1, x2, x5, x10 and x20 (default x1).
 Awakening uses Auto for every affordable selected batch, without dropping to a smaller amount or
 buying crystals. Both Auto activities turn off when finished or when the bot stops. Large balances
@@ -86,8 +89,9 @@ Meteorite Research's "Meteorites To Keep" is the minimum left after each purchas
 reach before spending. It buys at x1 using the game's actual balance and cost, rechecks the latest
 reserve before each purchase, and waits for both the level and exact debit before buying again.
 Changed or unreadable values stop spending. Raising the reserve cannot undo an already-sent purchase.
-For hero gold and guardian holy upgrades, Balance tries all selected targets in order; Focus first
-saves for the first available target and can leave lower priorities waiting indefinitely.
+For gold upgrades, Balance tries all selected targets in order. For guardian holy damage, Balance
+raises the lowest selected unlocked guardian one level at a time. Ties use your order. If none at
+the lowest level can afford an upgrade, it saves the orbs. Focus first saves for the first available target.
 When War Machine Blueprints is set to All, separate priority chips order damage, health and armor.
 Auto-build squad picks machines and crews together, so a machine can make the squad because of the heroes
 that boost it. It includes a tank and a healer whenever you own them, in both Campaign and Arena.

@@ -640,8 +640,8 @@ internal static class ConfigRegistry
             "The holy upgrade strategy decides whether lower priorities can spend.",
 
         ["chaos_rift/holy_priority_mode"] =
-            "Balance checks each selected guardian in order.\n" +
-            "Focus first saves orbs for the first unlocked guardian, even when it cannot afford an upgrade.",
+            "Balance raises the lowest holy level first; ties use your order.\n" +
+            "Focus first saves for the first unlocked guardian.",
 
         ["event_exchange/priority"] =
             "Numbers show buying order. Tap to toggle; Recommended resets, Clear empties.\n" +

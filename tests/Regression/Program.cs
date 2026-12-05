@@ -93,6 +93,7 @@ internal static class Program
             Test("native Auto rejects unconfirmed purchases and releases on cancellation", AutoPlayTests.AutoSafety);
             Test("Scarab x1 spins enforce token boundaries before native requests", AutoPlayTests.ScarabBoundaries);
             Test("Scarab checks newly earned coins for the vault after spinning", AutoPlayTests.ScarabVaultScheduling);
+            Test("Scarab collects repeat milestones only while the reward advances", AutoPlayTests.ScarabRepeatMilestones);
             Test("navigation keeps only the compatible hub and never a popup", AutoPlayTests.Navigation);
             Test("uncapped spending modes preserve the player's choice", UncappedUpgradeModes);
             Test("war-machine blueprint priorities preserve order and currency decisions", WarMachineBlueprints);
@@ -107,6 +108,7 @@ internal static class Program
             Test("held buttons release and click in order", PointerHold);
             Test("auto-upgrade honors balanced and focused priorities", AutoUpgradeStrategies);
             Test("holy upgrades honor priorities and chosen strategy", HolyUpgradeStrategies);
+            Test("holy upgrades balance live monthly levels one at a time", HolyUpgradeBalance);
             Test("map failure retries without false start", MapFailures);
             Test("map successful starts schedule the real timer", MapStart);
             Test("map long-then-short keeps the long missions running", MapLongThenShort);
@@ -1266,8 +1268,9 @@ if ($Mode -eq 'handler') {
         public bool NoProgress;
         public bool Retry;
         public string Current;
-        public int Level;
     }
+
+    private const string HolyQuantity = "menus/MagicQuarters/submenus/bg/chaosRiftSubmenu/changeQuantityButton";
 
     private static HolyFixture SetupHoly(double balance)
     {
@@ -1299,16 +1302,21 @@ if ($Mode -eq 'handler') {
                 fixture.Selected.Add(name);
                 Ui.Texts[namePath] = fixture.WrongPreview ? "Other" : name;
                 Ui.Numbers[holy + "/layout/costText"] = fixture.Costs[name];
-                Ui.Texts[levelPath] = fixture.Level.ToString();
+                Ui.Texts[levelPath] = guardian.holyDamageUpgrades.ToString();
             };
         }
+        GameObject.CreatePath(HolyQuantity).AddComponent<Button>().onClick.Action =
+            () => Ui.Texts[HolyQuantity + "/text"] = "x1";
+        Ui.Texts[HolyQuantity + "/text"] = "x1";
         var button = GameObject.CreatePath(holy).AddComponent<Button>();
         button.onClick.Action = () =>
         {
             if (fixture.NoProgress) return;
             Ui.Numbers[orbs] -= fixture.Costs[fixture.Current];
             fixture.Bought.Add(fixture.Current);
-            Ui.Texts[levelPath] = (++fixture.Level).ToString();
+            var guardian = fixture.Guardians[fixture.Current];
+            guardian.holyDamageUpgrades += Ui.Texts[HolyQuantity + "/text"] == "x1" ? 1 : 10;
+            Ui.Texts[levelPath] = guardian.holyDamageUpgrades.ToString();
         };
         Ui.Numbers[orbs] = balance;
         return fixture;
@@ -1323,9 +1331,8 @@ if ($Mode -eq 'handler') {
 
         fixture = SetupHoly(50);
         Run(HolyUpgradeBuyer.Run("Vermilion,Grace", UncappedUpgradeMode.Balanced, () => fixture.Retry = true));
-        Check(fixture.Selected.SequenceEqual(new[] { "Vermilion", "Grace" }) &&
-              fixture.Bought.Count == 5 && fixture.Bought.All(name => name == "Grace"),
-            "Balance did not visit guardians in priority order and spend on an affordable choice.");
+        Check(fixture.Bought.SequenceEqual(new[] { "Grace" }),
+            "Balance should buy an affordable tied guardian but not push it past a lower unaffordable one.");
 
         fixture = SetupHoly(200);
         fixture.Costs["Vermilion"] = 10;
@@ -1350,6 +1357,28 @@ if ($Mode -eq 'handler') {
         Run(HolyUpgradeBuyer.Run("Vermilion,Grace", UncappedUpgradeMode.Balanced, () => fixture.Retry = true));
         Check(fixture.Selected.SequenceEqual(new[] { "Vermilion" }) && fixture.Bought.Count == 0,
             "An unverified guardian preview was used.");
+    }
+
+    private static void HolyUpgradeBalance()
+    {
+        var fixture = SetupHoly(60);
+        fixture.Guardians["Vermilion"].holyDamageUpgrades = 3;
+        fixture.Costs["Vermilion"] = 10;
+        Ui.Texts[HolyQuantity + "/text"] = "x10";
+        Run(HolyUpgradeBuyer.Run("Vermilion,Grace", UncappedUpgradeMode.Balanced, () => fixture.Retry = true));
+        Check(fixture.Bought.SequenceEqual(new[] { "Grace", "Grace", "Grace", "Vermilion", "Grace", "Vermilion" }) &&
+              fixture.Guardians["Vermilion"].holyDamageUpgrades == 5 && fixture.Guardians["Grace"].holyDamageUpgrades == 4,
+            "Balance did not catch up the lower guardian at x1 and use priority only to break ties.");
+        fixture.Bought.Clear();
+        Ui.Numbers["menus/MagicQuarters/counters/currencyInteraction (OrbOfLight)/quantity"] = 10;
+        Run(HolyUpgradeBuyer.Run("Vermilion,Grace", UncappedUpgradeMode.Balanced, () => fixture.Retry = true));
+        Check(fixture.Bought.SequenceEqual(new[] { "Grace" }), "The next visit restarted at the first priority.");
+
+        fixture = SetupHoly(200);
+        Ui.Texts[HolyQuantity + "/text"] = "x10";
+        GameObject.Resolve(HolyQuantity).GetComponent<Button>().interactable = false;
+        Run(HolyUpgradeBuyer.Run("Vermilion,Grace", UncappedUpgradeMode.Balanced, () => fixture.Retry = true));
+        Check(fixture.Bought.Count == 0, "Balance spent orbs without confirming a one-level purchase.");
     }
 
     private sealed class BubbleTask : BotTask

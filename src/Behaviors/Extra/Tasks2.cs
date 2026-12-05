@@ -351,6 +351,8 @@ public class ScarabGameTask : BotTask
     private MelonPreferences_Entry<bool> _vault;
     private ScarabAutoPlay _autoPlay;
 
+    internal bool OpensVault => IsEnabled && _vault.Value;
+
     internal override void OnStopped()
     {
         _autoPlay?.Dispose();
@@ -453,8 +455,6 @@ public class ScarabMilestonesTask : BotTask
 
     private const string S = P.Menus + "/ScarabGame";
     private const string V = P.Menus + "/PharaohsVault";
-    private const string Popup = P.Popups + "/ScarabGameMileStones/bg";
-    private const string List = Popup + "/rewardsList/Scroll View/Viewport/Content/milestones";
 
     public override int MinimumLevel => LevelRequirements.ScarabGameShop;
 
@@ -462,40 +462,29 @@ public class ScarabMilestonesTask : BotTask
     {
         BubbleQuietUntil = DateTime.Now.AddMinutes(20);
         NextRunTime = DateTime.Now.AddHours(6);
-        yield return Ui.OpenTownBuilding("tavern");
-        yield return Ui.Click(P.Popups + "/TavernSelection/bg/scarabGame", 2.5f);
-        yield return Ui.Click(S + "/helpCanvas/actionButtons/pharaohVault", 1.5f);
-        yield return Ui.Click(V + "/rightSideUI/milestones", 1.5f);
-        var list = Ui.Find(List);
-        if (list != null)
+        const string popup = ScarabMilestoneClaims.Popup;
+        if (!Ui.Visible(popup) && !Ui.Visible(V) && !Ui.Visible(S) && Ui.Clickable(NotificationPath))
+            yield return Ui.Click(NotificationPath, 1.5f);
+        if (!Ui.Visible(popup))
         {
-            var confirmed = 0;
-            var unconfirmed = 0;
-            for (var i = 0; i < list.childCount; i++)
+            if (!Ui.Visible(V))
             {
-                var claim = list.GetChild(i).Find("rewardRoot/claimButton");
-                if (!Ui.Clickable(claim)) continue;
-                var rewardWasVisible = Ui.Visible(P.RewardsClose);
-                var changed = false;
-                yield return Ui.ClickUntil(claim,
-                    () => !Ui.Clickable(claim) || (!rewardWasVisible && Ui.Visible(P.RewardsClose)),
-                    value => changed = value, "Scarab milestone", 1.5f);
-                if (!changed)
+                if (!Ui.Visible(S))
                 {
-                    unconfirmed++;
-                    Logger.Warning("[Scarab] Milestone claim had no observable state change; stopping claims.");
-                    break;
+                    if (!Ui.Visible(P.Popups + "/TavernSelection")) yield return Ui.OpenTownBuilding("tavern");
+                    yield return Ui.Click(P.Popups + "/TavernSelection/bg/scarabGame", 2.5f);
                 }
-
-                confirmed++;
-                yield return Ui.CloseRewards();
+                yield return Ui.Click(S + "/helpCanvas/actionButtons/pharaohVault", 1.5f);
             }
-
-            Logger.Info($"[Scarab] Claim controls changed for {confirmed} milestone(s); " +
-                        $"{unconfirmed} claim(s) unconfirmed. Reward receipt is not independently verified.");
+            yield return Ui.Click(V + "/rightSideUI/milestones", 1.5f);
         }
 
-        if (Ui.Visible(Popup)) yield return Ui.Click(Popup + "/closeButton", 0.8f);
+        var claimed = 0;
+        yield return ScarabMilestoneClaims.Run(count => claimed = count);
+        if (Ui.Visible(popup)) yield return Ui.Click(popup + "/closeButton", 0.8f);
+        if (claimed > 0 && !Ui.Visible(popup) && !Ui.Visible(P.RewardsClose) && Ui.Visible(V) &&
+            BotManager.AllTasks.Any(t => t is PharaohsVaultTask && t.IsEnabled || t is ScarabGameTask s && s.OpensVault))
+            yield return PharaohsVaultTask.OpenAvailableVaults();
         if (Ui.Visible(V)) yield return Ui.Click(V + "/closeButton", 0.8f);
         if (Ui.Visible(S)) yield return Ui.Click(S + "/closeButton");
         yield return Ui.LeaveTavern();

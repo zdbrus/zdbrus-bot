@@ -396,6 +396,34 @@ internal static class AutoPlayTests
             "The post-Scarab vault setting was ignored.");
     }
 
+    public static void ScarabRepeatMilestones()
+    {
+        Reset();
+        // Screen from issue #12: milestone 23, all numbered claims hidden, one reusable Ending row.
+        const string list = "popups/ScarabGameMilestones/bg/rewardsList/Scroll View/Viewport/Content/milestones";
+        const string ending = list + "/Ending/rewardRoot/claimButton";
+        const string pending = "menus/PharaohsVault/rightSideUI/milestones/notification/amountTMP";
+        var normalClicks = 0;
+        var repeatClicks = 0;
+        Button(list + "/ScarabMilestone (19)/rewardRoot/claimButton", () => normalClicks++);
+        GameObject.Resolve(list + "/ScarabMilestone (19)/rewardRoot/claimButton").activeSelf = false;
+        Ui.Numbers[pending] = 2;
+        Button(ending, () =>
+        {
+            repeatClicks++;
+            if (--Ui.Numbers[pending] == 0) GameObject.Resolve(ending).activeSelf = false;
+        });
+        var claims = -1;
+        Run(ScarabMilestoneClaims.Run(count => claims = count));
+        Check(claims == 2 && repeatClicks == 2 && normalClicks == 0,
+            "The post-20 button was missed, or a hidden numbered reward was touched.");
+
+        GameObject.Resolve(ending).activeSelf = true;
+        GameObject.Resolve(ending).GetComponent<Button>().onClick.Action = () => repeatClicks++;
+        Run(ScarabMilestoneClaims.Run(count => claims = count));
+        Check(claims == 0 && repeatClicks == 3, "An unchanged repeat reward was counted or clicked again.");
+    }
+
     public static void Navigation()
     {
         Check(TaskNavigation.HubFor("AwakenHeroesTask") == TaskHub.Guild, "Awakening lost its guild route.");

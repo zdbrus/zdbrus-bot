@@ -146,6 +146,9 @@ Scarab uses Noble's tokens by default. Enable **Use Pharaoh's Tokens** in its ta
 those tokens too. It presses one x1 spin at a time, checks each native spin against those permissions,
 verifies token use before continuing, and never buys tokens or spends gems. With no tokens to use (and
 no ancient coins when it opens the vault) it does not open the Tavern at all.
+**Scarab Milestones** also claims the repeat reward after milestone 20. It checks the vault before
+leaving if either the separate **Pharaoh's Vault** task or the Scarab task and its **Open Pharaoh's Vault**
+setting are on. With both off, it keeps the coins.
 
 Under **F1 > Guild > Awaken Heroes**, choose **Awaken Amount**: x1, x2, x5, x10 or x20 (default x1).
 Awakening uses **Auto** until another selected batch is unaffordable; it does not drop to a smaller
@@ -209,9 +212,10 @@ debit before buying again. It stops rather than guessing from rounded or unreada
 Raising the reserve applies to the next purchase; one already sent to the game may still finish.
 
 Hero/guardian gold upgrades and guardian holy-damage upgrades can keep growing without a known
-cap. For each of those categories, choose **Balance** to try every selected target in order, or
-**Focus first** to spend only on the first available target and save for it when necessary. Balance
-is the default; focus can leave lower priorities waiting indefinitely.
+cap. **Balance** (the default) cycles through gold upgrades in your selected order. For holy damage,
+it raises the selected unlocked guardian with the lowest holy upgrade level, one level at a time.
+Ties use your order; if none at the lowest level can afford an upgrade, it saves the orbs.
+**Focus first** spends only on the first available target and saves for it when necessary.
 When War Machine **Blueprints** is set to **All**, its separate priority chips choose the order of
 damage, health, and armor blueprints.
 

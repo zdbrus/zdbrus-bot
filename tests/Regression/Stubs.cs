@@ -256,6 +256,7 @@ namespace Il2Cpp
     {
         public string guardianName;
         public ObscuredBool IsUnlocked = new();
+        public int holyDamageUpgrades;
     }
 
     public sealed class GuardianInteractionSquare : UnityEngine.Component

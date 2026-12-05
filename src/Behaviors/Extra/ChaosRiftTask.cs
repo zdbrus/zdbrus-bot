@@ -100,7 +100,7 @@ public class ChaosRiftTask : BotTask
         _holyGuardians = c.CreateEntry("holy_guardians", "Vermilion,Grace,Ankaa,Azhar", "Holy Upgrade Guardians",
             "Guardians to upgrade, in priority order. Pick none to skip them all.");
         _holyPriorityMode = c.CreateEntry("holy_priority_mode", "balanced", "Holy Upgrade Strategy",
-            "Balance checks every selected guardian in order. Focus first saves orbs for the first unlocked guardian.");
+            "Balance raises the lowest holy upgrade level first. Focus first saves orbs for the first unlocked guardian.");
     }
 
     public override IEnumerator Execute()
@@ -264,7 +264,7 @@ public class ChaosRiftTask : BotTask
         }
 
         yield return HolyUpgradeBuyer.Run(_holyGuardians.Value, mode,
-            () => NextRunTime = _now().AddMinutes(2));
+            () => _holyQuietUntil = NextRunTime = _now().AddMinutes(2));
         yield return Ui.Click(MQ + "/closeButton", 1.5f);
     }
 

@@ -65,6 +65,7 @@
     <Compile Include="..\..\src\Behaviors\Extra\MeteoriteResearchTask.cs" Link="MeteoriteResearchTask.cs" />
     <Compile Include="..\..\src\Behaviors\Extra\AwakenHeroesTask.cs" Link="AwakenHeroesTask.cs" />
     <Compile Include="..\..\src\Behaviors\Extra\ScarabAutoPlay.cs" Link="ScarabAutoPlay.cs" />
+    <Compile Include="..\..\src\Behaviors\Extra\ScarabMilestoneClaims.cs" Link="ScarabMilestoneClaims.cs" />
     <Compile Include="..\..\src\Behaviors\Extra\NativeAutoPlay.cs" Link="NativeAutoPlay.cs" />
     <Compile Include="..\..\src\Core\TaskNavigation.cs" Link="TaskNavigation.cs" />
     <Compile Include="..\..\src\Behaviors\Extra\ArenaTask.cs" Link="ArenaTask.cs" />
