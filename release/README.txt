@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.93 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.94 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -112,6 +112,8 @@ enchant may still finish. Each request stops after 40 enchants or an uncertain r
 crystals, unlocks tiers or spends other currencies. Void Crystals improve heroes, not war machines.
 Crystal and shard spending now use the correct unlocked hero's button, fixing the black screen and
 locked-hero selections. They wait for the hero to load and stop if the selection cannot be confirmed.
+Christmas look for this release: the F1 and F2 windows and the F4 planner are green, red and gold, with
+falling snow and twinkling lights. Nothing about how the bot plays changes.
 
 WAR MACHINE TIPS
 Full guide: https://github.com/zdbrus/zdbrus-bot/blob/v0.7.60/WAR-MACHINES.md

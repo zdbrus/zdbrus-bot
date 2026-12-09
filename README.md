@@ -64,6 +64,8 @@ enable it once in F1 or press its hotkey to retry. An empty skill combo cannot s
 | **F8** | Auto skills on / off |
 | **F9** | Save a screen map (attach it to bug reports) |
 
+For the holidays, the F1, F2 and F4 screens wear a Christmas theme: green, red and gold, with falling snow and twinkling lights. It changes only the look.
+
 ## What it does
 
 Every feature can be switched on or off in the F1 panel.

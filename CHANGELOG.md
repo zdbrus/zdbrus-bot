@@ -1,6 +1,6 @@
 ﻿# Changelog
 
-## Unreleased
+## 0.7.94 (2026-12-09)
 - **Christmas theme.** The F1 settings and F2 status windows are pine green with red and gold trim, with snow falling behind the rows and twinkling lights under the title bar. The F4 planner page has the same colours, light snowfall and a string of lights (snow and twinkling stop if your system asks for reduced motion). To go back to the usual look, set `UiTheme.Christmas` to false and delete the Christmas block at the end of the planner's styles.
 
 ## 0.7.93 (2026-12-05)
