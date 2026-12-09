@@ -15,8 +15,11 @@ namespace Firebot.UI;
 /// </summary>
 internal sealed class UiWindow
 {
-    private UiWindow(GameObject root, Transform window, RectTransform header, RectTransform content)
+    private readonly Festive _festive;
+
+    private UiWindow(GameObject root, Transform window, RectTransform header, RectTransform content, Festive festive)
     {
+        _festive = festive;
         Root = root;
         Window = window;
         Header = header;
@@ -46,6 +49,12 @@ internal sealed class UiWindow
         if (Root != null) Root.SetActive(value);
     }
 
+    /// <summary>Animates the window's decoration (Christmas snow and lights). Call every frame while open.</summary>
+    public void Tick()
+    {
+        if (IsAlive) _festive?.Tick();
+    }
+
     public static UiWindow Create(string name, string title, float width, float height, int sortingOrder,
         Action onClose, float contentBottomInset = 0f)
     {
@@ -58,6 +67,9 @@ internal sealed class UiWindow
         var window = UiFactory.CreateImage("window", root.transform, UiTheme.Window, true);
         UiFactory.Center(window.rectTransform, width, height, Vector2.zero);
 
+        // Before the header and content, so the snow falls behind them.
+        var festive = UiTheme.Christmas ? Festive.Attach(window.rectTransform) : null;
+
         var header = BuildHeader(window.transform, title, onClose);
         BuildHudTrim(window.rectTransform);
 
@@ -67,10 +79,13 @@ internal sealed class UiWindow
         content.offsetMin = new Vector2(UiTheme.Padding, UiTheme.Padding + contentBottomInset);
         content.offsetMax = new Vector2(-UiTheme.Padding, -(UiTheme.HeaderHeight + UiTheme.ContentTopGap));
 
-        return new UiWindow(root, window.transform, header, content);
+        // After the header and content, so the lights hang in front of them.
+        festive?.HangLights(window.rectTransform, width);
+
+        return new UiWindow(root, window.transform, header, content, festive);
     }
 
-    /// <summary>Command-screen trim: a glowing cyan line under the header, cyan and orange corner brackets.</summary>
+    /// <summary>Command-screen trim: a glowing line under the header and corner brackets (cyan and orange, or gold and red at Christmas).</summary>
     private static void BuildHudTrim(RectTransform window)
     {
         Strip("hudHeaderGlow", window, UiTheme.CyanGlow, new Vector2(0f, 1f), new Vector2(1f, 1f),

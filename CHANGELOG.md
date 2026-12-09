@@ -1,5 +1,8 @@
 ﻿# Changelog
 
+## Unreleased
+- **Christmas theme.** The F1 settings and F2 status windows are pine green with red and gold trim, with snow falling behind the rows and twinkling lights under the title bar. The F4 planner page has the same colours, light snowfall and a string of lights (snow and twinkling stop if your system asks for reduced motion). To go back to the usual look, set `UiTheme.Christmas` to false and delete the Christmas block at the end of the planner's styles.
+
 ## 0.7.93 (2026-12-05)
 - **Chaos Rift balances holy damage levels (issue #12).** Balance now gives one upgrade at a time to the selected unlocked guardian with the lowest holy upgrade level. Your list breaks ties; the next visit starts from the actual levels, not the top of the list. Focus first is unchanged.
 - **Scarab claims rewards after milestone 20 (issue #12).** The bot now finds the milestone reward screen and collects from the repeatable Claim button. When vault opening is enabled, it checks the vault before leaving so newly earned ancient coins can be used right away.
