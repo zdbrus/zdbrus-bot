@@ -1,6 +1,6 @@
 ﻿# Changelog
 
-## Unreleased
+## 0.7.95 (2026-12-11)
 - **Playing another game no longer pauses the bot (issue #23).** Wait For Player counted mouse and keyboard use in any window, so with another game open the bot never did anything. Now only input while Firestone is the window in front counts.
 - **Talents: only what you tick is bought (issue #23).** Leave **Talents To Buy** on Recommended and the bot follows the talent guide, as before. Change the list and the bot now buys only the talents you ticked, top to bottom, each to max. Before, a hidden guide plan ran first (that is how Ancient Knowledge got points without being ticked, and why Leadership and Team bonus waited), and unticked talents got any leftover points.
 - **New Point Limits for talents (issue #23).** Optional box under the list: `Leadership:10, Battle cry:5` stops those talents at that many points; `0` means never buy it. The Guide plan text box is gone from F1.
