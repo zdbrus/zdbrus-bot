@@ -77,6 +77,7 @@ public static class BotPanel
 
         if (!_isOpen) return;
 
+        _window?.Tick();
         UiContentBuilder.Poll();
         UiBadges.Refresh();
         UpdateBanner.Refresh();

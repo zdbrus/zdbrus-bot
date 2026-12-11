@@ -1,5 +1,14 @@
 ﻿# Changelog
 
+## 0.7.95 (2026-12-11)
+- **Playing another game no longer pauses the bot (issue #23).** Wait For Player counted mouse and keyboard use in any window, so with another game open the bot never did anything. Now only input while Firestone is the window in front counts.
+- **Talents: only what you tick is bought (issue #23).** Leave **Talents To Buy** on Recommended and the bot follows the talent guide, as before. Change the list and the bot now buys only the talents you ticked, top to bottom, each to max. Before, a hidden guide plan ran first (that is how Ancient Knowledge got points without being ticked, and why Leadership and Team bonus waited), and unticked talents got any leftover points.
+- **New Point Limits for talents (issue #23).** Optional box under the list: `Leadership:10, Battle cry:5` stops those talents at that many points; `0` means never buy it. The Guide plan text box is gone from F1.
+- **"Update check failed" fixed (issue #23).** When GitHub's API was blocked or busy, the check failed every hour. The bot now falls back to the releases page, and the updater downloads from the release's fixed address.
+
+## 0.7.94 (2026-12-09)
+- **Christmas theme.** The F1 settings and F2 status windows are pine green with red and gold trim, with snow falling behind the rows and twinkling lights under the title bar. The F4 planner page has the same colours, light snowfall and a string of lights (snow and twinkling stop if your system asks for reduced motion). To go back to the usual look, set `UiTheme.Christmas` to false and delete the Christmas block at the end of the planner's styles.
+
 ## 0.7.93 (2026-12-05)
 - **Chaos Rift balances holy damage levels (issue #12).** Balance now gives one upgrade at a time to the selected unlocked guardian with the lowest holy upgrade level. Your list breaks ties; the next visit starts from the actual levels, not the top of the list. Focus first is unchanged.
 - **Scarab claims rewards after milestone 20 (issue #12).** The bot now finds the milestone reward screen and collects from the repeatable Claim button. When vault opening is enabled, it checks the vault before leaving so newly earned ancient coins can be used right away.

@@ -17,6 +17,9 @@ internal static class RunNowTests
         Check(!Firebot.Core.UserActivityPolicy.ShouldWait(3f, true, true), "A task started with RUN must never wait.");
         Check(Firebot.Core.UserActivityPolicy.ShouldWait(50f, false, false, 60f), "The Wait For Player setting must widen the window.");
         Check(Firebot.Core.UserActivityPolicy.ShouldWait(4f, false, false, 1f), "A setting below the minimum must be raised to it.");
+        Check(!Firebot.Core.UserActivityPolicy.CountsAsPlayerInput(false, true), "Input while another program has focus must not count as the player (issue #23).");
+        Check(Firebot.Core.UserActivityPolicy.CountsAsPlayerInput(true, true), "Input in the focused game must count as the player.");
+        Check(!Firebot.Core.UserActivityPolicy.CountsAsPlayerInput(true, false), "No input must not count as the player.");
     }
 
     public static void KeepsStrangeDust()

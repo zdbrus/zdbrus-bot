@@ -89,6 +89,8 @@ internal static class Program
             Test("talent guide plan holds points at locked or misread steps", AutoPlayTests.TalentGuidePlanHolds);
             Test("talent guide plan parses and validates", AutoPlayTests.TalentPlanParsing);
             Test("talent guide adds a filler point to open a locked tier", AutoPlayTests.TalentGuideFillerOpensTier);
+            Test("talents on your own list buy only ticked talents (issue #23)", AutoPlayTests.TalentOwnListOnly);
+            Test("talent point limits stop a talent at its limit (issue #23)", AutoPlayTests.TalentPointLimits);
             Test("awakening Auto respects every supported batch size", AutoPlayTests.AwakeningBatches);
             Test("native Auto rejects unconfirmed purchases and releases on cancellation", AutoPlayTests.AutoSafety);
             Test("Scarab x1 spins enforce token boundaries before native requests", AutoPlayTests.ScarabBoundaries);

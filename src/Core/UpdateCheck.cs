@@ -27,13 +27,41 @@ internal static class UpdateCheck
     private const string ProbeScript = @"
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+" + LatestTagFunction + @"
 try {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/zdbrus/zdbrus-bot/releases/latest' -Headers @{ 'User-Agent' = 'ZdbrusBot' } -TimeoutSec 20
-    [Console]::Out.Write([string]$rel.tag_name)
+    [Console]::Out.Write((Get-LatestTag 'ZdbrusBot'))
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
+}
+";
+
+    /// <summary>
+    ///     Finds the latest release tag. The GitHub API allows 60 checks an hour per internet address, which a
+    ///     shared or busy connection can use up, and some networks block api.github.com; then the check failed
+    ///     every hour (issue #23). The releases page redirects to the latest tag without either limit, so it is
+    ///     the fallback.
+    /// </summary>
+    private const string LatestTagFunction = @"
+function Get-LatestTag([string]$Agent) {
+    try {
+        $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/zdbrus/zdbrus-bot/releases/latest' -Headers @{ 'User-Agent' = $Agent } -TimeoutSec 20
+        $tag = [string]$rel.tag_name
+        if ($tag) { return $tag }
+        $apiError = 'no tag in the API reply'
+    } catch { $apiError = $_.Exception.Message }
+    try {
+        $req = [Net.HttpWebRequest]::Create('https://github.com/zdbrus/zdbrus-bot/releases/latest')
+        $req.AllowAutoRedirect = $false
+        $req.UserAgent = $Agent
+        $req.Timeout = 20000
+        $res = $req.GetResponse()
+        $loc = [string]$res.Headers['Location']
+        $res.Close()
+        if ($loc -match '/releases/tag/([^/?#]+)') { return [Uri]::UnescapeDataString($Matches[1]) }
+        throw ('the releases page did not name a release')
+    } catch { throw ('GitHub API: ' + $apiError + '; releases page: ' + $_.Exception.Message) }
 }
 ";
 
@@ -41,6 +69,7 @@ try {
 param([int]$GamePid, [string]$GameName, [string]$Dll, [string]$Current, [string]$LogFile, [int]$ForceAfter = 0, [int]$Install = 1)
 $ErrorActionPreference = 'Stop'
 function Log($m) { Add-Content -Path $LogFile -Value ((Get-Date -Format 's') + ' ' + $m) }
+" + LatestTagFunction + @"
 try {
     # Unity's crash handler is a child of the game; when the game is force-closed it can linger, and Steam keeps
     # showing Firestone as running until every process the game started has ended.
@@ -72,11 +101,11 @@ try {
     if ($Install -eq 0) { return }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $h = @{ 'User-Agent' = 'ZdbrusBot/' + $Current }
-    $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/zdbrus/zdbrus-bot/releases/latest' -Headers $h -TimeoutSec 20
-    $tag = ([string]$rel.tag_name).TrimStart('v')
+    $tagName = Get-LatestTag ('ZdbrusBot/' + $Current)
+    $tag = $tagName.TrimStart('v')
     if ([version]$tag -le [version]$Current) { Log ('Up to date (' + $Current + ').'); return }
-    $asset = $rel.assets | Where-Object { $_.name -eq 'ZdbrusBot.zip' } | Select-Object -First 1
-    if (-not $asset) { Log ('Release ' + $tag + ' has no ZdbrusBot.zip; skipped.'); return }
+    # A fixed address for this release's zip, so the download needs no GitHub API call either.
+    $asset = @{ browser_download_url = ('https://github.com/zdbrus/zdbrus-bot/releases/download/' + $tagName + '/ZdbrusBot.zip') }
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('zdbrusbot_update_' + $tag)
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
     New-Item -ItemType Directory $tmp | Out-Null

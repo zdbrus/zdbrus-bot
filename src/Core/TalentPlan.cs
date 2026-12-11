@@ -117,6 +117,60 @@ internal static class TalentPlan
         return loose.Count == 1 ? names.First(n => Key(n) == loose[0]) : null;
     }
 
+    /// <summary>
+    ///     Reads the Point Limits box: "Leadership:10, Battle cry:5". Commas, semicolons or new lines separate
+    ///     entries; a limit covers every copy of that talent, and 0 means never buy it. Entries that are not
+    ///     Name:number are returned in bad and ignored, so one typo does not throw the rest away.
+    /// </summary>
+    public static Dictionary<string, int> ParseLimits(string text, out List<string> bad)
+    {
+        var limits = new Dictionary<string, int>(StringComparer.Ordinal);
+        bad = new List<string>();
+        foreach (var raw in (text ?? "").Split(new[] { ',', ';', '\n', '\r' }))
+        {
+            var entry = raw.Trim();
+            if (entry.Length == 0) continue;
+            var colon = entry.LastIndexOf(':');
+            var name = colon > 0 ? entry.Substring(0, colon).Trim() : "";
+            if (colon <= 0 || Key(name).Length == 0 ||
+                !int.TryParse(entry.Substring(colon + 1).Trim(), NumberStyles.None, CultureInfo.InvariantCulture,
+                    out var points))
+            {
+                bad.Add(entry);
+                continue;
+            }
+            limits[Key(name)] = points;
+        }
+        return limits;
+    }
+
+    /// <summary>
+    ///     Position of a talent in the Talents To Buy list, matched ignoring case, spaces and punctuation;
+    ///     list.Count when it is not on the list. Unlisted talents are never bought, so a spelling difference
+    ///     between a chip and the game ("Trainer Skills" / "Trainer skills") must not drop it.
+    /// </summary>
+    public static int ListRank(IReadOnlyList<string> list, string talent)
+    {
+        for (var i = 0; i < list.Count; i++)
+            if (SameName(list[i], talent)) return i;
+        return list.Count;
+    }
+
+    /// <summary>The most points a talent may get: its limit from the box, else its own max.</summary>
+    public static int Limit(IReadOnlyDictionary<string, int> limits, string talent, int cap)
+    {
+        if (limits != null && limits.TryGetValue(Key(talent), out var limit))
+            return cap > 0 ? Math.Min(limit, cap) : limit;
+        return cap;
+    }
+
+    /// <summary>
+    ///     The guide runs only while the talent list is still the recommended one. Changing the list in any way
+    ///     means the player picked their own talents, and then only those are bought (issue #23).
+    /// </summary>
+    public static bool FollowsGuide(string list, string plan) =>
+        !string.IsNullOrWhiteSpace(plan) && RecommendedOrders.Same(list, RecommendedOrders.Talents);
+
     public static string Describe(Step s) => $"{s.Name} #{s.Copy} → {s.Target}";
 
     public static IEnumerable<string> Names(IEnumerable<Step> steps) =>
