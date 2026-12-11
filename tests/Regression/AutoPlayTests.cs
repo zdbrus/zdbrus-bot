@@ -94,6 +94,73 @@ internal static class AutoPlayTests
         ((MelonPreferences_Entry<string>)field!.GetValue(task)!).Value = plan;
     }
 
+    private static void SetEntry(TalentsTask task, string field, string value)
+    {
+        var info = typeof(TalentsTask).GetField(field,
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ((MelonPreferences_Entry<string>)info!.GetValue(task)!).Value = value;
+    }
+
+    private static void SpendOnePointPerClick()
+    {
+        Button(Preview + "/talentUpgrades/upgradeTalentButton", () =>
+        {
+            _selected.tempLevel++;
+            Ui.Texts[Preview + "/talentLevelText"] = $"Level {_selected.tempLevel}/25";
+            var left = int.Parse(Ui.Texts[Points].Split('/')[0]) - 1;
+            Ui.Texts[Points] = left + "/241";
+        });
+    }
+
+    /// <summary>
+    ///     Issue #23: with their own list the player gets only the ticked talents, top to bottom, each maxed.
+    ///     The guide plan does not run, and unticked talents (Ancient knowledge) get nothing.
+    /// </summary>
+    public static void TalentOwnListOnly()
+    {
+        var task = TalentFixture(TalentPlan.Guide);
+        SetEntry(task, "_priority", "Leadership,Team bonus");
+        Talent(63, "Ancient knowledge", true, 0);
+        Talent(64, "Team bonus", true, 0);
+        Talent(65, "Leadership", true, 0);
+        Ui.Texts[Points] = "30/241";
+        SpendOnePointPerClick();
+        Run(task.Execute());
+        Check(Node(63).tempLevel == 0 && Node(62).tempLevel == 0 && Node(61).tempLevel == 0,
+            "An unticked talent got points.");
+        Check(Node(65).tempLevel == 25, $"Leadership should be maxed first, got {Node(65).tempLevel}.");
+        Check(Node(64).tempLevel == 5 && Ui.Texts[Points] == "0/241", $"Team bonus should get the rest, got {Node(64).tempLevel}.");
+
+        // Spelling differences between the list and the game must not drop a ticked talent.
+        task = TalentFixture();
+        SetEntry(task, "_priority", "Leader - Auto Abilities");
+        Talent(63, "Leader auto-abilities", true, 0);
+        Run(task.Execute());
+        Check(Node(63).tempLevel == 1 && Node(62).tempLevel == 0, "A punctuation difference dropped a ticked talent.");
+    }
+
+    /// <summary>Point Limits stop a talent at the given level, on your own list and inside the guide.</summary>
+    public static void TalentPointLimits()
+    {
+        var task = TalentFixture();
+        SetEntry(task, "_priority", "Leadership,Team bonus");
+        SetEntry(task, "_limits", "Leadership:10; team bonus : 0, nonsense");
+        Talent(64, "Team bonus", true, 0);
+        Talent(65, "Leadership", true, 0);
+        Ui.Texts[Points] = "30/241";
+        SpendOnePointPerClick();
+        Run(task.Execute());
+        Check(Node(65).tempLevel == 10, $"Leadership should stop at its limit of 10, got {Node(65).tempLevel}.");
+        Check(Node(64).tempLevel == 0 && Ui.Texts[Points] == "20/241", "A talent limited to 0 got points.");
+
+        task = TalentFixture("All main attributes#1:9");
+        SetEntry(task, "_limits", "All main attributes:4");
+        Ui.Texts[Points] = "30/241";
+        SpendOnePointPerClick();
+        Run(task.Execute());
+        Check(Node(62).tempLevel == 4, $"The guide must respect a limit too, got {Node(62).tempLevel}.");
+    }
+
     private static Talents Node(int index) =>
         GameObject.Resolve(Tree + "/talentInteraction (" + index + ")").GetComponent<TalentsInteraction>().talent;
 
@@ -208,6 +275,15 @@ internal static class AutoPlayTests
             "Unrelated names must not match.");
         Check(TalentPlan.Resolve("Tea bonus", new[] { "Team bonus", "Tea bonus extra" }) == "Tea bonus extra" ||
               TalentPlan.Resolve("Tea bonus", new[] { "Team bonus" }) == null, "Loose match must be unambiguous.");
+        var limits = TalentPlan.ParseLimits("Leadership:10; Battle cry : 5\nTeam bonus:0, Oops, :3, Alchemy:x", out var bad);
+        Check(TalentPlan.Limit(limits, "leadership", 25) == 10 && TalentPlan.Limit(limits, "Battle Cry", 25) == 5 &&
+              TalentPlan.Limit(limits, "Team bonus", 25) == 0 && TalentPlan.Limit(limits, "Alchemy", 25) == 25,
+            "Point limits were read wrong.");
+        Check(bad.SequenceEqual(new[] { "Oops", ":3", "Alchemy:x" }), "Bad limit entries were not reported: " + string.Join("|", bad));
+        Check(TalentPlan.Limit(limits, "Leadership", 6) == 6, "A limit above the talent's max must stop at the max.");
+        Check(TalentPlan.FollowsGuide(RecommendedOrders.Talents, TalentPlan.Guide) &&
+              !TalentPlan.FollowsGuide("Leadership,Team bonus", TalentPlan.Guide) &&
+              !TalentPlan.FollowsGuide(RecommendedOrders.Talents, ""), "Guide switch is wrong.");
         var names = new[] { "All main attributes", "Leadership", "Leader - Auto Abilities", "Trainer skills",
             "Auto attacks", "Critical damage", "Critical chance", "Meteorite hunter", "Powerless boss",
             "Expose weakness", "Ancient knowledge", "Raining gold", "Coworkers", "Librarian", "Expeditioner",

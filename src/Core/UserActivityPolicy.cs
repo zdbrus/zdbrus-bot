@@ -21,6 +21,12 @@ public static class UserActivityPolicy
     ///     screen, or a screen the bot did not open is still up and they touched the game within the longer
     ///     open-screen window. A task the player asked for with RUN never waits.
     /// </summary>
+    /// <summary>
+    ///     True when input seen this frame is the player using Firestone. Input while the game window is not
+    ///     focused is the player using another program or game, and must not hold tasks (issue #23).
+    /// </summary>
+    public static bool CountsAsPlayerInput(bool gameFocused, bool inputSeen) => gameFocused && inputSeen;
+
     public static bool ShouldWait(float secondsSinceInput, bool screenOpen, bool runRequested,
         float quietSeconds = QuietSeconds)
     {

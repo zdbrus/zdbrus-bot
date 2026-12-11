@@ -70,7 +70,7 @@ For the holidays, the F1, F2 and F4 screens wear a Christmas theme: green, red a
 
 Every feature can be switched on or off in the F1 panel.
 
-Talents follow a staged plan first (F1 > Talents > Guide plan; clear it to use only the priority list). Priority lists (talents, Oracle, Personal Tree, Forbidden Knowledge, research, Exotic Merchant, event exchange) ship in the order the community guides recommend: Aurora's Steam Complete Guide, the Steam War Machine guide, the Firestone Fandom wiki and firestone-idle-rpg.de. Orders were re-checked against Aurora's guide (October 2026) and use the game's own upgrade names. War machine levels get expedition tokens before the Personal Tree, map missions run shortest first, and one chest is kept back for the daily quest. Locked upgrades are skipped until you unlock them. Each ordered list in F1 has **Clear** and **Recommended** buttons, so you can start from scratch or go back to the guide order.
+Talents: leave **Talents To Buy** on Recommended and the bot follows a proven talent guide. Tap talents to make your own list instead: then only the talents you ticked are bought, in number order, each to max. **Point Limits** (optional) stops a talent early, e.g. `Leadership:10, Battle cry:5`; `0` means never buy it. Priority lists (talents, Oracle, Personal Tree, Forbidden Knowledge, research, Exotic Merchant, event exchange) ship in the order the community guides recommend: Aurora's Steam Complete Guide, the Steam War Machine guide, the Firestone Fandom wiki and firestone-idle-rpg.de. Orders were re-checked against Aurora's guide (October 2026) and use the game's own upgrade names. War machine levels get expedition tokens before the Personal Tree, map missions run shortest first, and one chest is kept back for the daily quest. Locked upgrades are skipped until you unlock them. Each ordered list in F1 has **Clear** and **Recommended** buttons, so you can start from scratch or go back to the guide order.
 
 | Area | Automated |
 |------|-----------|
@@ -168,9 +168,10 @@ pauses as soon as a task is approaching.
 
 ### The bot waits for you
 
-After you click, type, scroll or move the mouse, the bot waits **Wait For Player** seconds (F1 > General,
+After you click, type, scroll or move the mouse in Firestone, the bot waits **Wait For Player** seconds (F1 > General,
 20 by default, 5 to 120) before it opens or closes anything, on any screen. A screen you opened yourself
 is left alone three times as long (the guild or town screen a task leaves open does not count: it is closed after a short pause).
+Input while another window is in front (another game, a browser) does not count.
 AutoUpgrade and the idle cleanup wait too, and checks that can be done
 without a menu (Temple Prestige) no longer close your screen. Boss Retry only presses Boss, so it never waits; it
 closes only the guild or town screen a task left open over the Boss button, never yours.

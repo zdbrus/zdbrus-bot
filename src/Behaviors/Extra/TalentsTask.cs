@@ -28,12 +28,30 @@ public class TalentsTask : BotTask
     protected override void OnConfigure(MelonPreferences_Category c)
     {
         _priority = c.CreateEntry("priority", RecommendedOrders.Talents,
-            "Priority", "Talent names to fill first, comma-separated. Others are filled after, in tree order.");
+            "Talents To Buy", "Talent names, comma-separated, in buying order. While this is the recommended list " +
+            "the bot follows the guide plan below. Change it and the bot buys only these talents, top to bottom, " +
+            "each to its max (or its point limit). Talents not listed are never bought.");
         RecommendedOrders.Adopt(c, _priority);
+        _limits = c.CreateEntry("limits", "", "Point Limits",
+            "Optional. Most points to put in a talent, e.g. Leadership:10, Battle cry:5. Covers every copy of " +
+            "that talent; 0 means never buy it. Empty means no limits.");
+        // Kept in the .cfg for players who edit it by hand, but hidden from the panel: a second ordering
+        // setting that silently ran before the visible list is what bought unticked talents (issue #23).
         _plan = c.CreateEntry("plan", TalentPlan.Guide, "Guide plan",
-            "Staged talent plan followed step by step before the priority list. Steps are Name#copy:level, " +
-            "comma-separated; #2 is the second copy of a repeated talent counting from the top tier. " +
-            "Leave empty to use only the priority list.");
+            "Staged talent plan the bot follows while Talents To Buy is the recommended list. Steps are " +
+            "Name#copy:level, comma-separated; #2 is the second copy of a repeated talent counting from the " +
+            "top tier.", true);
+    }
+
+    private MelonPreferences_Entry<string> _limits;
+    private Dictionary<string, int> _limitTable = new();
+
+    private void ReadLimits()
+    {
+        _limitTable = TalentPlan.ParseLimits(_limits?.Value, out var bad);
+        if (bad.Count > 0)
+            Logger.Warning($"[Talents] Point Limits: ignored '{string.Join("', '", bad)}'. Write them as Name:number, " +
+                           "for example Leadership:10.");
     }
 
     private sealed class NodeInfo
@@ -96,29 +114,36 @@ public class TalentsTask : BotTask
         if (Ui.Visible(Tree) && Free() < 0)
             Logger.Warning("[Talents] Available points are unreadable; points were left unspent.");
         var planHolds = false;
-        if (Ui.Visible(Tree) && Free() > 0 && !string.IsNullOrWhiteSpace(_plan.Value))
+        ReadLimits();
+        var guide = TalentPlan.FollowsGuide(_priority.Value, _plan.Value);
+        if (Ui.Visible(Tree) && Free() > 0 && guide)
         {
             yield return FollowPlan(() => spent++, hold => planHolds = hold);
         }
+        else if (Ui.Visible(Tree) && Free() > 0)
+            Logger.Info("[Talents] Following your Talents To Buy list; talents not on it are never bought.");
         if (!planHolds && Ui.Visible(Tree) && Free() > 0)
         {
             var order = (_priority.Value ?? "").Split(',').Select(s => s.Trim().ToLowerInvariant())
                 .Where(s => s.Length > 0).ToList();
-            var candidates = new List<(Transform node, string name)>();
+            var candidates = new List<(Transform node, string name, int limit)>();
             var unreadable = false;
             foreach (var node in Ui.VisibleChildren(Tree).Where(t => t.name.StartsWith("talentInteraction")))
             {
-                if (!ReadNode(node, out var name, out var available))
+                if (!ReadNode(node, out var name, out var available, out var level, out var cap, out _))
                 {
                     Logger.Warning("[Talents] A talent's live data is unreadable; priorities were left untouched.");
                     unreadable = true;
                     break;
                 }
-                if (available && Ui.Clickable(node)) candidates.Add((node, name));
+                // Only ticked talents are bought (issue #23): an unticked one used to get the leftover points.
+                if (TalentPlan.ListRank(order, name) >= order.Count) continue;
+                var limit = TalentPlan.Limit(_limitTable, name, cap);
+                if (available && level < limit && Ui.Clickable(node)) candidates.Add((node, name, limit));
             }
 
-            Logger.Info($"[Talents] Found {candidates.Count} available talent(s) without opening previews.");
-            foreach (var match in candidates.OrderBy(x => PriorityTier.Rank(order, x.name)))
+            Logger.Info($"[Talents] Found {candidates.Count} talent(s) on your list to level.");
+            foreach (var match in candidates.OrderBy(x => TalentPlan.ListRank(order, x.name)))
             {
                 if (unreadable || Free() <= 0) break;
                 if (Ui.Visible(Preview))
@@ -147,7 +172,10 @@ public class TalentsTask : BotTask
                 }
 
                 var action = PriorityTierAction.Advance;
-                yield return Upgrade(match.name, () => spent++, value => action = value);
+                var node = match.node;
+                var limit = match.limit;
+                yield return Upgrade(match.name, () => spent++, value => action = value,
+                    () => ReadNode(node, out _, out _, out var lvl, out _, out _) && lvl >= limit);
                 if (Ui.Visible(Preview)) yield return Ui.Click(Preview + "/closeButton", 0.3f);
                 if (action == PriorityTierAction.Advance) continue;
                 if (action == PriorityTierAction.RetrySoon)
@@ -241,7 +269,8 @@ public class TalentsTask : BotTask
                 var copies = CopiesOf(name);
                 if (copies.Count < steps[i].Copy) continue;
                 var candidate = copies[steps[i].Copy - 1];
-                if (candidate.Unlocked && (candidate.Cap <= 0 || candidate.Level < candidate.Cap)) return candidate;
+                if (candidate.Unlocked && candidate.Level < TalentPlan.Limit(_limitTable, name, candidate.Cap))
+                    return candidate;
             }
             return null;
         }
@@ -270,7 +299,7 @@ public class TalentsTask : BotTask
                 yield break;
             }
             var info = copies[step.Copy - 1];
-            var goal = TalentPlan.Goal(step, info.Cap);
+            var goal = Math.Min(TalentPlan.Goal(step, info.Cap), TalentPlan.Limit(_limitTable, resolved, info.Cap));
             if (info.Level >= goal) continue;
             if (Free() <= 0) yield break;
             if (!info.Unlocked)

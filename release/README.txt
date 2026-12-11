@@ -63,8 +63,8 @@ With Balance selected, it goes round the selected slots again and again (up to 2
 none can be bought, so each slot is maxed as far as gold allows. It uses gaps between tasks, finishes its
 first round before handing over, and stops further rounds when a task is ready. Focus still pauses as
 soon as a task is approaching.
-Wait For Player (F1 > General, default 20 seconds): after you click, type, scroll or move the mouse the
-bot opens or closes nothing for that long, on any screen; a screen you opened stays yours 3x as long (the hub a task leaves open does not count, and is closed after a 10 second pause).
+Wait For Player (F1 > General, default 20 seconds): after you click, type, scroll or move the mouse in
+Firestone (not in another window) the bot opens or closes nothing for that long, on any screen; a screen you opened stays yours 3x as long (the hub a task leaves open does not count, and is closed after a 10 second pause).
 AutoUpgrade and the idle cleanup wait too. Temple Prestige checks no longer close screens; Boss Retry never waits
 and only closes a screen the bot itself left open over the Boss button.
 Boss Retry follows every boss fight to its end and logs the result: "Attempt N at stage S: boss beaten" or
@@ -84,7 +84,7 @@ War machine levels get expedition tokens before the Personal Tree, and one chest
 Upgrade buyers hold for an unaffordable higher tier rather than spending on lower tiers; level-locked
 Exotic upgrades are skipped until unlocked. Previously unknown preview-based names may be read once,
 then remembered between launches. Prices and completion state are not persisted.
-Talents and Meteorite Research read the live tree directly and open only eligible priority previews. Talents follow a staged plan first (F1 > Talents > Guide plan); clear it to use only the priority list.
+Talents and Meteorite Research read the live tree directly and open only eligible priority previews. Talents: on Recommended the bot follows a proven talent guide; tap talents to make your own list and only those are bought, in order, each to max. Point Limits (optional): Leadership:10, Battle cry:5; 0 = never buy.
 Meteorite Research's "Meteorites To Keep" is the minimum left after each purchase, not a target to
 reach before spending. It buys at x1 using the game's actual balance and cost, rechecks the latest
 reserve before each purchase, and waits for both the level and exact debit before buying again.
