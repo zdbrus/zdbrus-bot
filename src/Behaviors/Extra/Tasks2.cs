@@ -1195,8 +1195,8 @@ public class OpenChestsTask : BotTask
 ///     <para>
 ///         Every boss fight is followed to its end, both the bot's own presses and the fights the game starts itself
 ///         after clearing a stage's waves, and the result is logged (issue #12). With Stage Fallback on (issue #6) a
-///         lost boss steps back the configured distance; a wave at your highest stage that takes too long to clear
-///         steps back one stage. The next try comes after "Minutes Between Tries".
+///         lost boss, and a wave at your highest stage that takes too long to clear, both step back the configured
+///         distance (issue #23). The next try comes after "Minutes Between Tries".
 ///     </para>
 /// </summary>
 public class BossRetryTask : BotTask
@@ -1266,8 +1266,8 @@ public class BossRetryTask : BotTask
         _legacyFallbackMinutes = c.CreateEntry("fallback_minutes", 1, "Previous Max Minutes Per Wave",
             "Kept to convert the previous setting to seconds.", is_hidden: true);
         _fallbackSeconds = c.CreateEntry("fallback_seconds", 60, "Max Seconds Per Wave",
-            "Fall back one stage if a wave at your highest stage is not cleared within this time. Boss fights and " +
-            "farming are not timed. 0 = only after a lost boss. Up to 14400 seconds. Default: 60.");
+            "Fall back Stages To Fall Back if one wave at your highest stage is not cleared within this time. Each new " +
+            "wave starts the clock again; boss fights and farming are not timed. 0 = only after a lost boss. Up to 14400 seconds. Default: 60.");
         _fallbackSecondsMigrated = c.CreateEntry("fallback_seconds_migrated", false, "Fallback Seconds Migrated",
             "Kept by the bot.", is_hidden: true);
         if (!_fallbackSecondsMigrated.Value)
@@ -1456,6 +1456,12 @@ public class BossRetryTask : BotTask
         else Logger.Debug(line);
         if (stage == _climbedToStage) _climbedToStage = 0;
         if (result == BossResult.Left && attempt > 0) BossAttemptTracker.Forget(stage);
+        // The game fights the boss by itself once the waves are cleared, so with Stage Fallback and Climb Back the
+        // bot rarely presses Boss. Those lost fights are tries too, or Temple Prestige's boss tries stayed at 0
+        // (issue #23). The bot's own presses are counted when it presses.
+        if (result == BossResult.NotBeaten && attempt == 0 && BossAttemptPolicy.CountsGameFight(stage,
+                PlayerStats.TryGetMaxStage(out var highest) ? highest : 0))
+            BossAttemptTracker.RecordAttempt(stage);
 
         if (result == BossResult.NotBeaten && _fallback?.Value == true &&
             (attempt > 0 || PlayerStats.TryGetMaxStage(out var max) && stage >= max))
@@ -1574,7 +1580,7 @@ public class BossRetryTask : BotTask
             Logger.Info(reason == StageFallbackReason.LostBoss
                 ? $"[Boss Retry] Lost the boss at stage {stage}; falling back to stage {target}."
                 : $"[Boss Retry] A wave at stage {stage} was not cleared within {_fallbackSeconds.Value} seconds; " +
-                  $"falling back one stage to {target}.");
+                  $"falling back to stage {target}.");
             var reached = stage;
             BeginStepping();
             yield return FallBack(stage, target, value => reached = value);

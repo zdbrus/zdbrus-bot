@@ -68,6 +68,9 @@ namespace UnityEngine
         }
 
         public string FullPath => parent == null ? name : parent.FullPath + "/" + name;
+
+        /// <summary>Test-only screen position (x, y, height); null = unreadable.</summary>
+        public (float x, float y, float h)? Spot;
     }
 
     public class GameObject
@@ -532,7 +535,10 @@ namespace Firebot.GameModel.Base
         public bool TryGetScreenPosition(out float x, out float y, out float height)
         {
             x = y = height = 0f;
-            return false;
+            var spot = Root?.Spot;
+            if (spot == null) return false;
+            (x, y, height) = spot.Value;
+            return true;
         }
         public IEnumerable<GameElement> GetChildren()
         {
@@ -730,6 +736,14 @@ namespace Firebot.Behaviors.Extra
             BeforeFind?.Invoke(path);
             return GameObject.Resolve(path)?.transform;
         }
+        public static bool TryGetSpot(Transform node, out float x, out float y, out float height)
+        {
+            x = y = height = 0f;
+            if (node?.Spot == null) return false;
+            (x, y, height) = node.Spot.Value;
+            return true;
+        }
+
         public static IEnumerable<Transform> VisibleChildren(string path)
         {
             var root = Find(path);

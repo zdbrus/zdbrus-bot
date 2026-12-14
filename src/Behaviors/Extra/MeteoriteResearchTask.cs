@@ -32,6 +32,31 @@ public class MeteoriteResearchTask : BotTask
         _priority = c.CreateEntry("priority", RecommendedOrders.MeteoriteResearch,
             "Priority", "Meteorite research upgrades are filled in this order; lower tiers wait until higher tiers are maxed.");
         RecommendedOrders.Adopt(c, _priority);
+        _plan = c.CreateEntry("plan", "", "Research Plan",
+            "Optional. Spot numbers of the tree on screen, counted column by column from the left, top to bottom " +
+            "in each column. 8:5 = buy spot 8 up to level 5; 15 = max spot 15. Example: 1:5, 2:5, 3:5, 4, 1. " +
+            "When filled it replaces Priority and only these spots are bought, in order. Empty = use Priority.");
+    }
+
+    private MelonPreferences_Entry<string> _plan;
+    private string _planDoneLogged;
+
+    /// <summary>The visible tree's nodes numbered as the player counts them (columns left to right, top to bottom).</summary>
+    private static List<Transform> NodesByColumn(Transform tree)
+    {
+        var nodes = new List<Transform>();
+        for (var i = 0; i < tree.childCount; i++)
+        {
+            var node = tree.GetChild(i);
+            if (node.name.StartsWith("research") && !node.name.StartsWith("researchPath") &&
+                node.gameObject.activeInHierarchy) nodes.Add(node);
+        }
+        var spots = new (float x, float y, float h)[nodes.Count];
+        for (var i = 0; i < nodes.Count; i++)
+            if (!Ui.TryGetSpot(nodes[i], out spots[i].x, out spots[i].y, out spots[i].h))
+                return null;
+        var order = ResearchPlan.ColumnOrder(spots);
+        return order?.Select(i => nodes[i]).ToList();
     }
 
     private static MeteoriteResearchPreviewPopup Popup =>
@@ -134,8 +159,46 @@ public class MeteoriteResearchTask : BotTask
 
         var order = (_priority.Value ?? "").Split(',').Select(s => s.Trim().ToLowerInvariant())
             .Where(s => s.Length > 0).ToList();
-        foreach (var candidate in candidates.OrderBy(c => PriorityTier.Rank(order, c.name))
-                     .ThenBy(c => c.research.levelUpCost.GetDecrypted()))
+        var queue = candidates.OrderBy(c => PriorityTier.Rank(order, c.name))
+            .ThenBy(c => c.research.levelUpCost.GetDecrypted())
+            .Select(c => (c.node, c.research, c.name, goal: c.research.maxLevel, label: c.name)).ToList();
+
+        if (!string.IsNullOrWhiteSpace(_plan.Value))
+        {
+            // Research Plan (issue #23): spots in the order written, each up to its level; nothing else is bought.
+            var steps = ResearchPlan.Parse(_plan.Value, out var bad);
+            if (bad.Count > 0)
+                Logger.Warning($"[Meteorite Research] Research Plan: ignored '{string.Join("', '", bad)}'. Write " +
+                               "numbers like 8:5, 9:5, 15 (spot:level, or just the spot to max it).");
+            var bySpot = NodesByColumn(tree);
+            if (bySpot == null)
+            {
+                Logger.Warning("[Meteorite Research] Research Plan: the tree's layout could not be read; no meteorites " +
+                               "spent (the plan never guesses which spot a number means).");
+                yield return Ui.Click(Library + "/closeButton");
+                yield break;
+            }
+            queue.Clear();
+            foreach (var step in steps)
+            {
+                if (step.Spot > bySpot.Count) continue;
+                var spotNode = bySpot[step.Spot - 1];
+                var match = candidates.FirstOrDefault(c => c.node == spotNode);
+                if (match.research == null) continue; // locked or maxed
+                var goal = ResearchPlan.Goal(step, match.research.maxLevel);
+                if (match.research.level >= goal) continue;
+                queue.Add((match.node, match.research, match.name, goal,
+                    $"plan step {ResearchPlan.Describe(step)} ({match.name})"));
+            }
+            if (queue.Count == 0 && _planDoneLogged != _plan.Value)
+            {
+                _planDoneLogged = _plan.Value;
+                Logger.Info("[Meteorite Research] Research Plan: nothing left to buy on this tree (every step is at " +
+                            "its level or locked). Add the next spots to the plan.");
+            }
+        }
+
+        foreach (var candidate in queue)
         {
             if (Ui.Visible(Preview))
             {
@@ -155,22 +218,22 @@ public class MeteoriteResearchTask : BotTask
             }
 
             var action = PriorityTierAction.Wait;
-            yield return Upgrade(candidate.research, candidate.name, value => action = value);
+            yield return Upgrade(candidate.research, candidate.name, value => action = value, candidate.goal);
             if (Selected(candidate.research)) yield return Ui.Click(Preview + "/closeButton", 0.5f);
             if (action == PriorityTierAction.Advance) continue;
             if (action == PriorityTierAction.RetrySoon)
                 BubbleQuietUntil = NextRunTime = DateTime.Now.AddMinutes(2);
-            Logger.Info($"[Meteorite Research] Holding at {candidate.name}; lower priorities stay untouched.");
+            Logger.Info($"[Meteorite Research] Holding at {candidate.label}; lower priorities stay untouched.");
             break;
         }
         if (Ui.Visible(Library)) yield return Ui.Click(Library + "/closeButton");
     }
 
-    private IEnumerator Upgrade(MeteoriteResearch research, string name, Action<PriorityTierAction> result)
+    private IEnumerator Upgrade(MeteoriteResearch research, string name, Action<PriorityTierAction> result, int goal)
     {
         for (var purchases = 0; purchases < 10; purchases++)
         {
-            if (research.IsMaxLevel()) { result(PriorityTierAction.Advance); yield break; }
+            if (research.IsMaxLevel() || research.level >= goal) { result(PriorityTierAction.Advance); yield break; }
             // The reserve decides first: when buying would dip below it there is nothing to confirm, and a hidden
             // quantity button on a research that cannot be bought now is not a fault worth a warning.
             var preCost = research.levelUpCost.GetDecrypted();
@@ -244,6 +307,6 @@ public class MeteoriteResearchTask : BotTask
             }
             Logger.Info($"[Meteorite Research] {name}: spent {cost}, balance {Balance()}, reserve {_keep.Value}.");
         }
-        result(research.IsMaxLevel() ? PriorityTierAction.Advance : PriorityTierAction.RetrySoon);
+        result(research.IsMaxLevel() || research.level >= goal ? PriorityTierAction.Advance : PriorityTierAction.RetrySoon);
     }
 }

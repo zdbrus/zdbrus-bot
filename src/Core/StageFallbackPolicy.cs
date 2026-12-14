@@ -80,9 +80,12 @@ public static class StageFallbackPolicy
     public static int Target(int stage, int stages)
         => Math.Max(1, stage - Math.Clamp(stages, StagesMin, StagesMax));
 
-    /// <summary>A wave timeout always steps back one stage; a lost boss keeps the configured distance.</summary>
+    /// <summary>
+    ///     A lost boss and a wave timeout both step back Stages To Fall Back. A timeout used to step back exactly one
+    ///     stage, which players read as the setting being ignored (issue #23).
+    /// </summary>
     public static int Target(int stage, int configuredStages, StageFallbackReason reason)
-        => Target(stage, reason == StageFallbackReason.TimeAtWave ? 1 : configuredStages);
+        => Target(stage, configuredStages);
 }
 
 /// <summary>What became of a press of "Boss".</summary>

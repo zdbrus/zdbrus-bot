@@ -1,5 +1,11 @@
 ﻿# Changelog
 
+## 0.7.96 (2026-12-13)
+- **Research Plan: exact spots and levels (issue #23).** New optional box in F1 > Firestone Research and F1 > Meteorite Research. Number the tree on screen column by column (first column from the left, top to bottom, then the next column). `1:5, 2:5, 3:5, 4, 1` researches spots 1, 2 and 3 to level 5, then maxes 4, then maxes 1. When filled, only those spots are researched, in that order; empty it to use the priority list as before.
+- **"Free gold boost unreadable" fixed (issue #23).** On German and other comma-decimal Windows settings the game shows the Temple boost as `+174,7%`, which the bot could not read, so free prestige never ran. It now reads it.
+- **Boss tries now count (issue #23).** The Prestige tab showed 0 tries because only Boss presses by the bot were counted. Lost boss fights the game starts by itself at your highest stage now count too, and a Stage Fallback no longer resets the count as if a new run had started.
+- **A slow wave now falls back Stages To Fall Back (issue #23).** Max Seconds Per Wave used to step back only one stage, whatever you set. Both a lost boss and a slow wave now step back the number you chose. The time is per wave: each cleared wave starts the clock again.
+
 ## 0.7.95 (2026-12-11)
 - **Playing another game no longer pauses the bot (issue #23).** Wait For Player counted mouse and keyboard use in any window, so with another game open the bot never did anything. Now only input while Firestone is the window in front counts.
 - **Talents: only what you tick is bought (issue #23).** Leave **Talents To Buy** on Recommended and the bot follows the talent guide, as before. Change the list and the bot now buys only the talents you ticked, top to bottom, each to max. Before, a hidden guide plan ran first (that is how Ancient Knowledge got points without being ticked, and why Leadership and Team bonus waited), and unticked talents got any leftover points.

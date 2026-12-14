@@ -82,9 +82,10 @@ internal static class IssueEightTests
         Check(StageFallbackPolicy.Target(200, 3) == 197 && StageFallbackPolicy.Target(2, 5) == 1 &&
               StageFallbackPolicy.Target(200, 99) == 180 && StageFallbackPolicy.Target(200, 0) == 199,
             "The fallback target ignored its limits.");
-        Check(StageFallbackPolicy.Target(200, 3, StageFallbackReason.TimeAtWave) == 199 &&
+        // Issue #23: a wave timeout steps back Stages To Fall Back too, not always one stage.
+        Check(StageFallbackPolicy.Target(200, 3, StageFallbackReason.TimeAtWave) == 197 &&
               StageFallbackPolicy.Target(200, 3, StageFallbackReason.LostBoss) == 197,
-            "A wave timeout did not step back one stage or a lost boss changed its configured distance.");
+            "A wave timeout or a lost boss ignored Stages To Fall Back.");
         Check(StageFallbackPolicy.TimesWave(200, 200, false, false, false),
             "A wave at the highest stage was not timed.");
         Check(!StageFallbackPolicy.TimesWave(199, 200, false, false, false),
@@ -289,6 +290,44 @@ internal static class IssueEightTests
         Is("x 7", en, 7);
         Is("", en, -1);
         Is("none", en, -1);
+    }
+
+    public static void ResearchPlanParsing()
+    {
+        var steps = Firebot.Core.ResearchPlan.Parse("1:5,2:5,3:5,4,1", out var bad);
+        Check(bad.Count == 0 && string.Join(" ", steps.Select(Firebot.Core.ResearchPlan.Describe)) ==
+              "1 → 5 2 → 5 3 → 5 4 → max 1 → max", $"Odin's example read as {string.Join(" ", steps)}.");
+        steps = Firebot.Core.ResearchPlan.Parse(" 8:5; 9 : 5 ,15  x, 0, 3:-1, 12:10 ", out bad);
+        Check(steps.Count == 4 && steps[1] == new Firebot.Core.ResearchPlan.Step(9, 5) &&
+              steps[3] == new Firebot.Core.ResearchPlan.Step(12, 10) &&
+              bad.SequenceEqual(new[] { "x", "0", "3:-1" }), $"Loose spacing read as {string.Join(" ", steps)} / {string.Join(" ", bad)}.");
+        Check(Firebot.Core.ResearchPlan.Parse("", out bad).Count == 0 && bad.Count == 0, "Empty plan had steps.");
+        Check(Firebot.Core.ResearchPlan.Goal(new(1, 5), 50) == 5 && Firebot.Core.ResearchPlan.Goal(new(1, null), 50) == 50 &&
+              Firebot.Core.ResearchPlan.Goal(new(1, 80), 50) == 50, "Plan goal ignored the research's max.");
+        Check(Firebot.GameModel.Features.Town.Library.FirestoneResearch.Preview.TryParseLevel("Level 30/50", out var l, out var m) &&
+              l == 30 && m == 50, "Preview level text unreadable.");
+        Check(!Firebot.GameModel.Features.Town.Library.FirestoneResearch.Preview.TryParseLevel("Level", out _, out _),
+            "Missing preview level read as a level.");
+    }
+
+    public static void ResearchPlanCountsColumnByColumn()
+    {
+        // Odin's tree: three columns, the middle one taller, nodes slightly off-grid, listed in game order.
+        var spots = new (float x, float y, float h)[]
+        {
+            (0f, 400f, 80f),   // 0: column 1, top
+            (200f, 500f, 80f), // 1: column 2, top
+            (401f, 400f, 80f), // 2: column 3, top
+            (2f, 250f, 80f),   // 3: column 1, bottom
+            (199f, 350f, 80f), // 4: column 2, middle
+            (400f, 250f, 80f), // 5: column 3, bottom
+            (201f, 200f, 80f), // 6: column 2, bottom
+        };
+        var order = Firebot.Core.ResearchPlan.ColumnOrder(spots);
+        Check(order != null && string.Join(",", order) == "0,3,1,4,6,2,5",
+            $"Column order was {(order == null ? "null" : string.Join(",", order))}.");
+        Check(Firebot.Core.ResearchPlan.ColumnOrder(new[] { (0f, 0f, 1f), (0f, 0f, 1f) }) == null,
+            "Nodes with no spread were numbered.");
     }
 
     public static void ResearchNodesAreNumberedByScreenPosition()

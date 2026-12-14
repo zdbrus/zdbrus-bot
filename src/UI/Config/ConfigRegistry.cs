@@ -596,6 +596,16 @@ internal static class ConfigRegistry
             "Tap talents to make your own list: only those are bought,\n" +
             "in number order, each to max. Recommended switches back.",
 
+        ["firestone_research/research_plan"] =
+            "Optional. Count the tree on screen column by column from the left,\n" +
+            "top to bottom. 8:5 = spot 8 to level 5; 15 = max spot 15.\n" +
+            "Filled: only these spots, in order. Empty: Research Priority.",
+
+        ["meteorite_research/plan"] =
+            "Optional. Count the tree on screen column by column from the left,\n" +
+            "top to bottom. 8:5 = spot 8 to level 5; 15 = max spot 15.\n" +
+            "Filled: only these spots, in order. Empty: Priority.",
+
         ["talents/limits"] =
             "Optional. Most points per talent, e.g. Leadership:10, Battle cry:5.\n" +
             "0 = never buy it. Leave empty for no limits.",

@@ -303,6 +303,26 @@ internal static class Ui
 
     public static double Parse(string text) => GameNumber.Parse(text);
 
+    /// <summary>Where a node sits on screen and how tall it is, for numbering a tree the way the player counts it.</summary>
+    public static bool TryGetSpot(Transform node, out float x, out float y, out float height)
+    {
+        x = y = height = 0f;
+        try
+        {
+            if (node == null) return false;
+            var position = node.position;
+            x = position.x;
+            y = position.y;
+            var rect = node.TryCast<RectTransform>();
+            if (rect != null) height = Mathf.Abs(rect.rect.height * rect.lossyScale.y);
+            return float.IsFinite(x) && float.IsFinite(y);
+        }
+        catch (System.Exception)
+        {
+            return false;
+        }
+    }
+
     public static IEnumerable<Transform> VisibleChildren(string path)
     {
         var t = Find(path);

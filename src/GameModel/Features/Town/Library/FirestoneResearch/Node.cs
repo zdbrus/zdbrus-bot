@@ -145,6 +145,42 @@ public class Node : GameElement
             $"Firestone research {id} preview ({child.Name})");
     }
 
+    /// <summary>
+    ///     The visible tree's nodes numbered as the player counts them on screen (columns left to right, top to
+    ///     bottom), for the Research Plan box. Null when the tree or a node's position cannot be read: the plan
+    ///     never guesses which node a number means.
+    /// </summary>
+    internal GameElement[] NodesOnScreenByColumn()
+    {
+        const string prefix = "firestoneResearch";
+        var nodes = GetTree()?.GetChildren()
+            .Where(node => node.Name.StartsWith(prefix, StringComparison.Ordinal) &&
+                           int.TryParse(node.Name.Substring(prefix.Length), out _))
+            .ToArray();
+        if (nodes == null || nodes.Length == 0) return null;
+        var spots = new (float x, float y, float h)[nodes.Length];
+        for (var i = 0; i < nodes.Length; i++)
+            if (!nodes[i].TryGetScreenPosition(out spots[i].x, out spots[i].y, out spots[i].h))
+                return null;
+        var order = ResearchPlan.ColumnOrder(spots);
+        return order?.Select(i => nodes[i]).ToArray();
+    }
+
+    /// <summary>Opens the preview of tree spot <paramref name="spot" /> (1-based, on-screen numbering).</summary>
+    public IEnumerator SelectSpot(GameElement[] bySpot, int spot, Action<ResearchSelectionResult> selected)
+    {
+        var child = bySpot != null && spot > 0 && spot <= bySpot.Length ? bySpot[spot - 1] : null;
+        if (child == null || !IsActiveNode(child))
+        {
+            selected(ResearchSelectionResult.Unavailable);
+            yield break;
+        }
+
+        yield return new GameButton(parent: child).ClickUntil(() => Preview.IsVisible,
+            opened => selected(opened ? ResearchSelectionResult.Selected : ResearchSelectionResult.Failed),
+            $"Firestone research spot {spot} preview ({child.Name})");
+    }
+
     public IEnumerator SelectAny(Action<ResearchSelectionResult> selected)
     {
         var tree = GetTree();
