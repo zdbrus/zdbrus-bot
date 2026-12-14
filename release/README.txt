@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.96 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.97 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -72,14 +72,15 @@ Boss Retry follows every boss fight to its end and logs the result: "Attempt N a
 is followed too ("The game's own boss fight at stage S: boss not beaten"). With Stage Fallback on, stage
 changes are logged as "[Stage] 250 -> 251".
 Stage Fallback (F1 > Boss Retry, off by default): after a lost boss, step back Stages To Fall Back
-(default 3); if a wave at your highest stage is not cleared within Max Seconds Per Wave (default 60
-seconds), also step back Stages To Fall Back. The time is per wave: every cleared wave starts the clock
-again. Boss fights, farming and the Minutes Between Tries wait after a fallback are not timed. If the
-wave cannot be read, timed fallback pauses and the log says so; lost-boss fallback still works.
-Research Plan (F1 > Firestone Research and F1 > Meteorite Research, optional): number the tree on screen
-column by column from the left, top to bottom in each column. "8:5, 9:5, 15" researches spot 8 to level
-5, then spot 9 to level 5, then maxes spot 15. When filled, only these spots are researched, in order.
-Numbers count the tree that is showing, so update the plan when you reach the next tree.
+(default 3); if one wave is not cleared within Max Seconds Per Wave (default 60 seconds), also step back
+Stages To Fall Back. This works at any stage, also on the stage a fallback landed on; every cleared wave
+starts the clock again and boss fights are not timed. Optional Max Seconds To Reach Boss (0 = off) steps
+back when the waves of your highest stage take longer than that to get to the boss. If the wave cannot be
+read, the timers pause and the log says so; lost-boss fallback still works.
+Research Plan (F1 > Firestone Research and F1 > Meteorite Research, optional): open the tree in game and
+each spot shows its number in a small yellow box. "8:5, 9:5, 16" researches spot 8 to level 5, then spot 9
+to level 5, then maxes spot 16. Firestone: free slots go to the plan first, then to your ticked Research
+Priority items. Meteorite: only the plan's spots are bought. Write a new plan for each new tree.
 The next try comes after Minutes Between Tries. Each step must lower the live stage or fallback stops.
 Numbered priority chips keep your chosen order: tap to remove an item, then tap it to add it last.
 Clear empties a list; Recommended puts back the guide order (Aurora's Steam Complete Guide).

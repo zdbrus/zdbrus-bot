@@ -1163,3 +1163,23 @@ namespace Firebot.Core
         public static float SecondsSinceInput => 0f;
     }
 }
+
+namespace Firebot.Behaviors.Extra
+{
+    /// <summary>Test stand-in: the real one patches the game's wave-cleared method.</summary>
+    internal static class WaveClears
+    {
+        public static bool Ready { get; set; }
+        public static long Count { get; set; }
+        public static void Initialize(HarmonyLib.Harmony harmony) { }
+    }
+}
+
+namespace Firebot.UI
+{
+    /// <summary>Test stand-in: the real one labels the research trees in game.</summary>
+    internal static class ResearchSpotNumbers
+    {
+        public static void Tick() { }
+    }
+}

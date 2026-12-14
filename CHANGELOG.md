@@ -1,5 +1,11 @@
 ﻿# Changelog
 
+## 0.7.97 (2026-12-14)
+- **Max Seconds Per Wave now works everywhere (issue #23).** 0.7.96 stopped timing for the whole "Minutes Between Tries" wait after a fallback, so a climb started early (from F2 or by the game) was never timed: Odin's stage 1366 took 5 minutes with a 5-second limit. It also never timed the stage a fallback landed on, where the game repeats one wave. Now every wave is timed at any stage, and the bot counts the game's own "wave cleared" event, so a repeated wave that is cleared quickly never trips it but a stuck one falls back again. Boss fights are still not timed.
+- **New Max Seconds To Reach Boss (issue #23).** Optional, off by default (0). If the waves of your highest stage take longer than this to get to the boss, the bot steps back Stages To Fall Back instead of waiting for a boss it will most likely lose.
+- **Research Plan fills every slot (issue #23).** With the plan's only step already running, the second Firestone research slot stayed empty. Free slots now go to the plan first, then to the items you ticked in Research Priority. Nothing else is started.
+- **Plan numbers shown in game (issue #23).** Open a Firestone or Meteorite research tree and every spot shows its Research Plan number in a small yellow box, so you no longer have to count, even on oddly shaped trees like Meteorite Tree III. The numbers come from the same code the plan uses.
+
 ## 0.7.96 (2026-12-13)
 - **Research Plan: exact spots and levels (issue #23).** New optional box in F1 > Firestone Research and F1 > Meteorite Research. Number the tree on screen column by column (first column from the left, top to bottom, then the next column). `1:5, 2:5, 3:5, 4, 1` researches spots 1, 2 and 3 to level 5, then maxes 4, then maxes 1. When filled, only those spots are researched, in that order; empty it to use the priority list as before.
 - **"Free gold boost unreadable" fixed (issue #23).** On German and other comma-decimal Windows settings the game shows the Temple boost as `+174,7%`, which the bot could not read, so free prestige never ran. It now reads it.

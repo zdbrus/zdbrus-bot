@@ -95,6 +95,7 @@ internal static class ConfigRegistry
         ["boss_retry/every_minutes"] = new NumberRange(1f, 60f, true),
         ["boss_retry/fallback_stages"] = new NumberRange(1f, 20f, true),
         ["boss_retry/fallback_seconds"] = new NumberRange(0f, 14400f, true),
+        ["boss_retry/reach_boss_seconds"] = new NumberRange(0f, 14400f, true),
         ["map_missions/long_mission_count"] = new NumberRange(0f, MissionOrderPolicy.LongCountMax, true),
         ["map_missions/long_mission_minutes"] = new NumberRange(0f, MissionOrderPolicy.LongMinutesMax, true)
     };
@@ -515,9 +516,14 @@ internal static class ConfigRegistry
             "Allowed range: 1 to 20. Default: 3.",
 
         ["boss_retry/fallback_seconds"] =
-            "Seconds a wave at your top stage may take before stepping back.\n" +
-            "Bosses and farming are not timed. 0 = only after a lost boss.\n" +
+            "Seconds one wave may take, at any stage, before stepping back.\n" +
+            "Each cleared wave restarts the clock; bosses are not timed. 0 = off.\n" +
             "Allowed range: 0 to 14400. Default: 60.",
+
+        ["boss_retry/reach_boss_seconds"] =
+            "Seconds the waves of your top stage may take to reach the boss\n" +
+            "before stepping back (slow waves usually lose the boss). 0 = off.\n" +
+            "Allowed range: 0 to 14400. Default: 0.",
 
         ["map_missions/mission_time_order"] =
             "Shorter first is the guide's advice.\n" +
@@ -597,14 +603,14 @@ internal static class ConfigRegistry
             "in number order, each to max. Recommended switches back.",
 
         ["firestone_research/research_plan"] =
-            "Optional. Count the tree on screen column by column from the left,\n" +
-            "top to bottom. 8:5 = spot 8 to level 5; 15 = max spot 15.\n" +
-            "Filled: only these spots, in order. Empty: Research Priority.",
+            "Optional. Spot numbers show on the tree in game. 8:5 = spot 8\n" +
+            "to level 5; 16 = max spot 16. Free slots: plan first, then your\n" +
+            "ticked Research Priority. Empty: Research Priority as before.",
 
         ["meteorite_research/plan"] =
-            "Optional. Count the tree on screen column by column from the left,\n" +
-            "top to bottom. 8:5 = spot 8 to level 5; 15 = max spot 15.\n" +
-            "Filled: only these spots, in order. Empty: Priority.",
+            "Optional. Spot numbers show on the tree in game. 8:5 = spot 8\n" +
+            "to level 5; 13 = max spot 13. Filled: only these spots are bought,\n" +
+            "in order. Empty: Priority as before.",
 
         ["talents/limits"] =
             "Optional. Most points per talent, e.g. Leadership:10, Battle cry:5.\n" +

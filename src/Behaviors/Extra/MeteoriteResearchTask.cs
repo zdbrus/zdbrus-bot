@@ -41,8 +41,8 @@ public class MeteoriteResearchTask : BotTask
     private MelonPreferences_Entry<string> _plan;
     private string _planDoneLogged;
 
-    /// <summary>The visible tree's nodes numbered as the player counts them (columns left to right, top to bottom).</summary>
-    private static List<Transform> NodesByColumn(Transform tree)
+    /// <summary>A Meteorite tree's research nodes, in the game's list order. Shared with the on-screen numbers.</summary>
+    internal static List<Transform> TreeNodes(Transform tree)
     {
         var nodes = new List<Transform>();
         for (var i = 0; i < tree.childCount; i++)
@@ -51,6 +51,13 @@ public class MeteoriteResearchTask : BotTask
             if (node.name.StartsWith("research") && !node.name.StartsWith("researchPath") &&
                 node.gameObject.activeInHierarchy) nodes.Add(node);
         }
+        return nodes;
+    }
+
+    /// <summary>The visible tree's nodes numbered as the player counts them (columns left to right, top to bottom).</summary>
+    private static List<Transform> NodesByColumn(Transform tree)
+    {
+        var nodes = TreeNodes(tree);
         var spots = new (float x, float y, float h)[nodes.Count];
         for (var i = 0; i < nodes.Count; i++)
             if (!Ui.TryGetSpot(nodes[i], out spots[i].x, out spots[i].y, out spots[i].h))

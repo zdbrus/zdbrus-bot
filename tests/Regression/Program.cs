@@ -60,6 +60,7 @@ internal static class Program
             Test("research nodes are numbered by screen position (#10)", IssueEightTests.ResearchNodesAreNumberedByScreenPosition);
             Test("research plan reads spot:level entries (#23)", IssueEightTests.ResearchPlanParsing);
             Test("research plan counts the tree column by column (#23)", IssueEightTests.ResearchPlanCountsColumnByColumn);
+            Test("farmed and climbed waves are timed, and a slow climb falls back (#23)", IssueEightTests.FarmedWavesAreTimedByClears);
             Test("arena and prestige numbers on dot-thousands PCs are read (#10)", IssueEightTests.NumbersOnDotThousandsPcsAreRead);
             Test("timers written in units are read (#10)", IssueEightTests.TimersInUnitsAreRead);
             Test("game numbers read dot and comma thousands (#10)", IssueEightTests.GameNumbersFollowTheSystemFormat);
@@ -1858,12 +1859,23 @@ if ($Mode -eq 'handler') {
             return task;
         }
 
+        string Glow(int id) => Paths.MenusLoc.CanvasLoc.TownLoc.LibraryLoc.NodeLoc.Root + $"/tree1/firestoneResearch{id}/glow";
+
+        // Odin's case (issue #23): the plan can fill only one slot, so the other goes to the ticked priority list
+        // (13 = id 12 first) instead of staying empty.
         var done = Fixture(2);
         Run(Task("2:3, 5").Execute());
-        Check(done.Starts == 1 && done.Selected.Contains(4) && done.Selected.Contains(1) &&
-              GameObject.Resolve(Paths.MenusLoc.CanvasLoc.TownLoc.LibraryLoc.NodeLoc.Root + "/tree1/firestoneResearch1/glow").activeSelf &&
-              !done.Selected.Contains(12) && !done.Selected.Contains(6),
-            $"Plan 2:3,5 selected {string.Join(",", done.Selected)} and started {done.Starts}.");
+        Check(done.Starts == 2 && done.Selected.Contains(4) && GameObject.Resolve(Glow(1)).activeSelf &&
+              GameObject.Resolve(Glow(12)).activeSelf && !done.Selected.Contains(6),
+            $"Plan 2:3,5 then priority selected {string.Join(",", done.Selected)} and started {done.Starts}.");
+
+        // With a plan and nothing ticked, nothing outside the plan is started.
+        var planOnly = Fixture(2);
+        var onlyTask = Task("5");
+        ((MelonPreferences_Entry<string>)MelonPreferences.Categories["firestone_research"].Entries["research_priority"]).Value = "";
+        Run(onlyTask.Execute());
+        Check(planOnly.Starts == 1 && GameObject.Resolve(Glow(1)).activeSelf,
+            $"Plan-only started {planOnly.Starts} with selections {string.Join(",", planOnly.Selected)}.");
 
         var below = Fixture(1);
         Run(Task("2:5, 5").Execute());

@@ -81,7 +81,7 @@ Talents: leave **Talents To Buy** on Recommended and the bot follows a proven ta
 | **Battle** | Arena (chooses the lowest readable opponent power within your limit and verifies the preview), war machine levels and blueprints for any machines you pick or your active squad, switches to your arena squad for arena fights and back, clicks coal miners and double-beer dragons the moment they appear |
 | **Events** | Event rewards on every tab (mini event challenges, Decorated Heroes, New Player event), seasonal exchange shops (e.g. pumpkins for pickaxes and chests) |
 | **Character** | Spends talent points the moment you earn them (and saves them) |
-| **Progress** | Retries the stage boss after a lost fight (leaving a boss fight yourself is not counted as a loss); optional Stage Fallback steps back the configured distance after a lost boss or when a wave takes too long to clear; repeated attempts at one stage can trigger a free prestige |
+| **Progress** | Retries the stage boss after a lost fight (leaving a boss fight yourself is not counted as a loss); optional Stage Fallback steps back the configured distance after a lost boss, when a wave takes too long to clear at any stage, or (optional) when reaching the boss takes too long; repeated attempts at one stage can trigger a free prestige |
 | **Prestige** | Free Temple prestige when growth efficiency drops, after repeated boss attempts at one stage, or when the fallback stall timer expires; status and controls have their own F1 tab |
 
 Mystery Box claims are retried if the offer or claim cannot be confirmed. Opening boxes requires a
@@ -190,11 +190,13 @@ logged as well (`[Stage] 250 -> 251`, merged into one line at most every 10 seco
 
 Under **F1 > Boss Retry**, turn on **Stage Fallback** (off by default). After a lost boss, the bot steps back
 **Stages To Fall Back** stages (3 by default, 1 to 20); this includes a boss the game lost by itself at your
-highest stage. If a wave at your highest stage is not cleared within **Max Seconds Per Wave** (60 seconds by
-default; 0 disables timed fallback), it also steps back **Stages To Fall Back** stages. The time is per wave:
-every cleared wave starts the clock again, so a slow stage with quick waves never triggers it. Boss fights,
-farming after a lost boss, lower stages and the **Minutes Between Tries** wait after a fallback are not timed. If the wave cannot be read, timed fallback pauses and the log says so once; lost-boss fallback
-still works. The next try comes after **Minutes Between Tries**. Every step must lower the live stage read
+highest stage. If one wave is not cleared within **Max Seconds Per Wave** (60 seconds by default; 0 turns it
+off), it also steps back **Stages To Fall Back** stages. This works at any stage: while climbing the waves to
+the boss, and on the stage a fallback landed on, where the game repeats one wave (it falls back again if that
+wave is too slow). Every cleared wave starts the clock again; boss fights are not timed. Optional **Max
+Seconds To Reach Boss** (0 = off) steps back when the waves of your highest stage take longer than that to
+get to the boss, since slow waves usually mean a lost boss. If the wave cannot be read, the timers pause and
+the log says so once; lost-boss fallback still works. The next try comes after **Minutes Between Tries**. Every step must lower the live stage read
 from the game, or fallback stops and the bot presses Boss as before. If the battle screen's previous-stage
 control is not recognised, the log says so once; press F9 on the battle screen and attach the screen map to a
 GitHub issue.
@@ -202,13 +204,14 @@ GitHub issue.
 ### Priorities and Research Plan
 
 Want exact levels instead of a priority list? Fill the optional **Research Plan** box in **F1 > Firestone
-Research** or **F1 > Meteorite Research**. Number the tree you see on screen column by column: the first
-column from the left top to bottom is 1, 2, 3…, then the next column carries on. `8:5` means spot 8 up to
+Research** or **F1 > Meteorite Research**. Open the tree in game: each spot shows its number in a small
+yellow box (counted column by column from the left, top to bottom in each column). `8:5` means spot 8 up to
 level 5; a number on its own means max it. Example: `1:5, 2:5, 3:5, 4, 1` puts 5 levels into spots 1, 2
 and 3, then maxes 4, then maxes 1. Steps run in the order written; a step that is locked, running or
-already at its level is skipped. When the box is filled, only those spots are researched; empty it to go
-back to the priority list. The numbers count the tree that is showing, so write a new plan when you
-move to the next tree.
+already at its level is skipped. Firestone research: a free slot goes to the plan first, then to the items
+you ticked in Research Priority; nothing else is started. Meteorite research buys only the plan's spots.
+Empty the box to go back to the priority list. The numbers count the tree that is showing, so write a new
+plan when you move to the next tree.
 
 Priority chips show their order as numbers. Tap an item to remove it and tap it again to add it at the
 end. Firestone Research, Personal Tree, Meteorite Research, Forbidden Knowledge, Talents, Oracle

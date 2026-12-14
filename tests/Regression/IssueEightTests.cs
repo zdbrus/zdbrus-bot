@@ -86,19 +86,72 @@ internal static class IssueEightTests
         Check(StageFallbackPolicy.Target(200, 3, StageFallbackReason.TimeAtWave) == 197 &&
               StageFallbackPolicy.Target(200, 3, StageFallbackReason.LostBoss) == 197,
             "A wave timeout or a lost boss ignored Stages To Fall Back.");
-        Check(StageFallbackPolicy.TimesWave(200, 200, false, false, false),
-            "A wave at the highest stage was not timed.");
-        Check(!StageFallbackPolicy.TimesWave(199, 200, false, false, false),
-            "A wave below the highest stage was timed.");
-        Check(!StageFallbackPolicy.TimesWave(200, 200, true, false, false),
-            "Farming after a lost boss was timed as a stuck wave.");
-        Check(!StageFallbackPolicy.TimesWave(200, 200, false, true, false),
+        // Issue #23: every wave is timed, at any stage, including the farmed wave of the stage a fallback landed on.
+        Check(StageFallbackPolicy.TimesWave(200, false, false, true) && StageFallbackPolicy.TimesWave(200, false, false, false),
+            "A wave being climbed was not timed.");
+        Check(StageFallbackPolicy.TimesWave(197, true, false, true),
+            "The farmed wave of the stage a fallback landed on was not timed.");
+        Check(!StageFallbackPolicy.TimesWave(197, true, false, false),
+            "A farmed wave was timed without the wave-cleared count (every quick clear would look stuck).");
+        Check(!StageFallbackPolicy.TimesWave(200, false, true, true),
             "A boss fight was timed as a stuck wave.");
-        Check(!StageFallbackPolicy.TimesWave(200, 200, false, false, true),
-            "Waiting with the Boss button up was timed as a stuck wave.");
-        Check(!StageFallbackPolicy.TimesWave(0, 200, false, false, false) &&
-              !StageFallbackPolicy.TimesWave(200, 0, false, false, false),
+        Check(!StageFallbackPolicy.TimesWave(0, false, false, true),
             "A wave was timed without a readable stage.");
+        Check(StageFallbackPolicy.TimesReachBoss(200, 200, false, false) &&
+              !StageFallbackPolicy.TimesReachBoss(199, 200, false, false) &&
+              !StageFallbackPolicy.TimesReachBoss(200, 200, true, false) &&
+              !StageFallbackPolicy.TimesReachBoss(200, 200, false, true) &&
+              !StageFallbackPolicy.TimesReachBoss(200, 0, false, false),
+            "Max Seconds To Reach Boss timed something other than the climb at the highest stage.");
+        Check(StageFallbackPolicy.Decide(true, 200, 0, false, false, false, true) == StageFallbackReason.ReachBoss &&
+              StageFallbackPolicy.Decide(true, 200, 0, false, true, false, true) == StageFallbackReason.TimeAtWave &&
+              StageFallbackPolicy.Decide(true, 200, 0, false, false, true, true) == StageFallbackReason.None &&
+              StageFallbackPolicy.Decide(false, 200, 0, false, false, false, true) == StageFallbackReason.None,
+            "A slow climb to the boss was not decided as its own fallback.");
+        Check(StageFallbackPolicy.Target(200, 3, StageFallbackReason.ReachBoss) == 197,
+            "A slow climb ignored Stages To Fall Back.");
+    }
+
+    /// <summary>
+    ///     Odin's 0.7.96 log (issue #23): after a fallback the stage farmed its last wave, quick clears kept the same
+    ///     wave number, and a wave stuck for minutes was never timed. With the wave-cleared count each clear restarts
+    ///     the clock, and a stuck farmed wave times out.
+    /// </summary>
+    public static void FarmedWavesAreTimedByClears()
+    {
+        var now = new DateTime(2026, 12, 14, 3, 36, 0);
+        var tracker = new WaveTimeoutTracker();
+        long clears = 10;
+        Check(!tracker.Observe(1365, 5, true, now, 5, clears), "A farmed wave timed out at once.");
+        for (var s = 1; s <= 30; s++)
+        {
+            if (s % 3 == 0) clears++;
+            Check(!tracker.Observe(1365, 5, true, now.AddSeconds(s), 5, clears),
+                $"A farmed wave cleared every 3 seconds timed out at second {s}.");
+        }
+        Check(!tracker.Observe(1365, 5, true, now.AddSeconds(34), 5, clears) &&
+              tracker.Observe(1365, 5, true, now.AddSeconds(35), 5, clears),
+            "A farmed wave stuck for 5 seconds after its last clear did not time out.");
+
+        // The 03:36:41 climb: stage 1366's waves took 5 minutes with a 5-second limit and nothing happened.
+        tracker.Reset();
+        var climb = now.AddSeconds(41);
+        Check(!tracker.Observe(1366, 1, StageFallbackPolicy.TimesWave(1366, false, false, true), climb, 5, clears),
+            "The first wave after the climb timed out at once.");
+        Check(tracker.Observe(1366, 1, StageFallbackPolicy.TimesWave(1366, false, false, true), climb.AddSeconds(6), 5, clears),
+            "A slow wave right after a climb back was not timed (0.7.96 blocked it until the next try).");
+
+        var reach = new StageTimeoutTracker();
+        Check(!reach.Observe(1366, true, climb, 60), "The climb timed out at once.");
+        Check(!reach.Observe(1366, true, climb.AddSeconds(59), 60), "The climb timed out early.");
+        Check(reach.Observe(1366, true, climb.AddSeconds(60), 60) && reach.IsTimedOut(1366, climb.AddSeconds(60), 60),
+            "Five minutes of waves before the boss did not trip Max Seconds To Reach Boss.");
+        Check(!reach.Observe(1366, false, climb.AddSeconds(61), 60) && !reach.Observe(1366, true, climb.AddSeconds(62), 60),
+            "The boss fight did not stop the climb timer.");
+        reach.Reset();
+        Check(!reach.Observe(1366, true, climb, 60) && !reach.Observe(1367, true, climb.AddSeconds(50), 60) &&
+              !reach.Observe(1367, true, climb.AddSeconds(100), 60), "A new stage kept the previous stage's climb time.");
+        Check(!reach.Observe(1367, true, climb.AddDays(1), 0), "A zero limit timed out.");
     }
 
     public static void WaveTimeouts()
