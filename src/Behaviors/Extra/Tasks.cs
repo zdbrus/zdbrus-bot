@@ -215,6 +215,7 @@ public class ExoticMerchantTask : BotTask
     private MelonPreferences_Entry<int> _sellMode;
     private MelonPreferences_Entry<bool> _buyUpgrades;
     private MelonPreferences_Entry<bool> _buyChests;
+    private MelonPreferences_Entry<bool> _bestChestOnly;
     private MelonPreferences_Entry<string> _priority;
 
     protected override void OnConfigure(MelonPreferences_Category c)
@@ -228,6 +229,8 @@ public class ExoticMerchantTask : BotTask
         RecommendedOrders.Adopt(c, _priority);
         _buyChests = c.CreateEntry("buy_emblem_chests", true, "Buy Emblem Chests",
             "Spends emblems on gear chests, best chest first.");
+        _bestChestOnly = c.CreateEntry("best_chest_only", false, "Best Chest Only",
+            "Buy only the best gear chest and save emblems for it, instead of spending what is left on cheaper chests.");
     }
 
     public override IEnumerator Execute()
@@ -280,7 +283,11 @@ public class ExoticMerchantTask : BotTask
             yield return Ui.Click(M + "/submenuButtons/emblemMarket", 1.5f);
             yield return Ui.Click(M + "/bg/emblemMarketSubmenu/categoryButtons/gear", 1.2f);
             var purchaseStalled = false;
-            for (var i = 3; i >= 0; i--)
+            // Issue #23: "a request for merchant chests to buy only best chests". The best chest is the last one shown.
+            var best = 3;
+            while (best > 0 && !Ui.Visible(GearGrid + $"/exoticMerchantEmblemGearChest ({best})")) best--;
+            var lowest = _bestChestOnly.Value ? best : 0;
+            for (var i = best; i >= lowest; i--)
             {
                 var buy = GearGrid + $"/exoticMerchantEmblemGearChest ({i})/purchaseButton";
                 for (var n = 0; n < 5 && Ui.Clickable(buy); n++)

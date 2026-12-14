@@ -421,24 +421,37 @@ public class ScarabGameTask : BotTask
             yield break;
         }
 
-        if (_play.Value)
+        var vaultOn = ScarabVaultPolicy.ShouldCheck(_vault.Value, DedicatedVaultTaskEnabled, afterScarabPlay: true);
+        // Spins pay out ancient coins. With the vault on, the coins are looked at after every spin and the vault is
+        // opened as soon as it can be, then the spins go on (issue #23: "scarab still does not look at the Ancient
+        // Coins after each spin if pharao's vault can be opened").
+        for (var round = 0; round < 20; round++)
         {
-            _autoPlay = new ScarabAutoPlay(() => IsEnabled && _play.Value, () => _allowPharaoh.Value);
-            yield return _autoPlay.Execute();
-            if (_autoPlay.ResumeSoon)
+            var vaultReady = false;
+            if (_play.Value && Ui.Visible(S))
             {
-                NextRunTime = DateTime.Now.AddMinutes(1);
-                BubbleQuietUntil = NextRunTime;
+                _autoPlay = new ScarabAutoPlay(() => IsEnabled && _play.Value, () => _allowPharaoh.Value,
+                    vaultOn ? PharaohsVaultTask.CanOpen : null);
+                yield return _autoPlay.Execute();
+                vaultReady = _autoPlay.VaultReady;
+                if (_autoPlay.ResumeSoon)
+                {
+                    NextRunTime = DateTime.Now.AddMinutes(1);
+                    BubbleQuietUntil = NextRunTime;
+                }
+                OnStopped();
             }
-            OnStopped();
-        }
 
-        if (ScarabVaultPolicy.ShouldCheck(_vault.Value, DedicatedVaultTaskEnabled, afterScarabPlay: true) &&
-            Ui.Clickable(H + "/actionButtons/pharaohVault"))
-        {
-            yield return Ui.Click(H + "/actionButtons/pharaohVault", 1.5f);
-            yield return PharaohsVaultTask.OpenAvailableVaults();
-            if (Ui.Visible(V)) yield return Ui.Click(V + "/closeButton", 1f);
+            var opened = 0;
+            if (vaultOn && Ui.Visible(S) && Ui.Clickable(H + "/actionButtons/pharaohVault"))
+            {
+                yield return Ui.Click(H + "/actionButtons/pharaohVault", 1.5f);
+                yield return PharaohsVaultTask.OpenAvailableVaults(count => opened = count);
+                if (Ui.Visible(V)) yield return Ui.Click(V + "/closeButton", 1f);
+            }
+
+            // Spin on only when the spins paused for the vault and it really opened.
+            if (!vaultReady || opened == 0 || !IsEnabled || !BotManager.IsRunning) break;
         }
 
         if (Ui.Visible(S)) yield return Ui.Click(S + "/closeButton");
@@ -724,7 +737,32 @@ public class PharaohsVaultTask : BotTask
         yield return Ui.LeaveTavern();
     }
 
-    internal static IEnumerator OpenAvailableVaults()
+    /// <summary>The last opening cost read on the vault screen; 0 until the vault was seen once.</summary>
+    private static double _lastCost;
+
+    /// <summary>
+    ///     Whether the vault can be opened, read without opening any screen: the game's own check, or else the ancient
+    ///     coins from the game's currency data against the last opening cost seen.
+    /// </summary>
+    internal static bool CanOpen()
+    {
+        try
+        {
+            var mech = Il2Cpp.GameInitialize.MenuLoader?.PharaohsVaultMech;
+            if (mech != null) return mech.CanOpenAtLeast1();
+        }
+        catch (Exception ex)
+        {
+            Logger.Debug($"[Pharaoh's Vault] The game's vault check failed ({ex.Message}); using the coin count.");
+        }
+
+        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
+        return _lastCost > 0 && currencies != null &&
+               currencies.TryGetValue(Il2Cpp.CurrencyCode.AncientCoin, out var coins) && coins != null &&
+               coins.amount >= _lastCost;
+    }
+
+    internal static IEnumerator OpenAvailableVaults(Action<int> result = null)
     {
         var opened = 0;
         for (var n = 0; n < 10 && Ui.Visible(V); n++)
@@ -736,6 +774,8 @@ public class PharaohsVaultTask : BotTask
                 Logger.Warning("[Pharaoh's Vault] Could not read the opening cost; stopping.");
                 break;
             }
+
+            _lastCost = cost;
 
             if (before < cost)
             {
@@ -759,6 +799,7 @@ public class PharaohsVaultTask : BotTask
         }
 
         Logger.Info($"[Pharaoh's Vault] Confirmed {opened} opening(s).");
+        result?.Invoke(opened);
     }
 }
 
@@ -1268,8 +1309,9 @@ public class BossRetryTask : BotTask
         _legacyFallbackMinutes = c.CreateEntry("fallback_minutes", 1, "Previous Max Minutes Per Wave",
             "Kept to convert the previous setting to seconds.", is_hidden: true);
         _fallbackSeconds = c.CreateEntry("fallback_seconds", 60, "Max Seconds Per Wave",
-            "Fall back Stages To Fall Back if one wave is not cleared within this time, at any stage, also the one a " +
-            "fallback landed on. Each cleared wave starts the clock again; boss fights are not timed. 0 = off. " +
+            "Fall back Stages To Fall Back if one wave is not cleared within this time, also on the stage a fallback " +
+            "landed on. Each cleared wave starts the clock again. Your highest (boss) stage uses Max Seconds To " +
+            "Reach Boss instead. 0 = off. " +
             "Up to 14400 seconds. Default: 60.");
         _fallbackSecondsMigrated = c.CreateEntry("fallback_seconds_migrated", false, "Fallback Seconds Migrated",
             "Kept by the bot.", is_hidden: true);
@@ -1540,14 +1582,16 @@ public class BossRetryTask : BotTask
             return;
         }
 
-        var waveTimed = waveOn && StageFallbackPolicy.TimesWave(stage, farming, bossFight, WaveClears.Ready);
+        var maxKnown = PlayerStats.TryGetMaxStage(out var max);
+        var waveTimed = waveOn && StageFallbackPolicy.TimesWave(stage, farming, bossFight, WaveClears.Ready,
+            maxKnown ? max : 0);
         if (_waveTimer.Observe(stage, wave, waveTimed, now, _fallbackSeconds.Value, WaveClears.Count) && !_waveTimedOut)
         {
             _waveTimedOut = true;
             RunSoon();
         }
 
-        var reachTimed = reachOn && PlayerStats.TryGetMaxStage(out var max) &&
+        var reachTimed = reachOn && maxKnown &&
                          StageFallbackPolicy.TimesReachBoss(stage, max, farming, bossFight);
         if (_reachTimer.Observe(stage, reachTimed, now, _reachSeconds.Value) && !_reachTimedOut)
         {

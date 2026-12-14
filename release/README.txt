@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.97 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.98 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -73,9 +73,10 @@ is followed too ("The game's own boss fight at stage S: boss not beaten"). With 
 changes are logged as "[Stage] 250 -> 251".
 Stage Fallback (F1 > Boss Retry, off by default): after a lost boss, step back Stages To Fall Back
 (default 3); if one wave is not cleared within Max Seconds Per Wave (default 60 seconds), also step back
-Stages To Fall Back. This works at any stage, also on the stage a fallback landed on; every cleared wave
-starts the clock again and boss fights are not timed. Optional Max Seconds To Reach Boss (0 = off) steps
-back when the waves of your highest stage take longer than that to get to the boss. If the wave cannot be
+Stages To Fall Back. This works below your highest stage, also on the stage a fallback landed on; every
+cleared wave starts the clock again and boss fights are not timed. Your highest (boss) stage is timed only
+by the optional Max Seconds To Reach Boss (0 = off): step back when its waves take longer than that to get
+to the boss. If the wave cannot be
 read, the timers pause and the log says so; lost-boss fallback still works.
 Research Plan (F1 > Firestone Research and F1 > Meteorite Research, optional): open the tree in game and
 each spot shows its number in a small yellow box. "8:5, 9:5, 16" researches spot 8 to level 5, then spot 9

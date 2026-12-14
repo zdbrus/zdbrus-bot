@@ -974,7 +974,7 @@ namespace Il2Cpp
         public int levelCap = 25;
         public bool unlocked = true;
     }
-    public enum CurrencyCode { NoblesToken, PharaohsToken, Gem, VoidCrystal, Meteorite }
+    public enum CurrencyCode { NoblesToken, PharaohsToken, Gem, VoidCrystal, Meteorite, MysteryBox }
     public struct PlayTokenSelection
     {
         public CurrencyCode SelectedCurrency;
@@ -988,7 +988,12 @@ namespace Il2Cpp
         public HallOfHeroesMech HallOfHeroesMech = new();
         public AwakeningMech AwakeningMech = new();
         public ScarabGameMech ScarabGameMech = new();
+        public ArenaOfKingsMech ArenaOfKingsMech;
         public TutorialGuidance TutorialGuidance = new();
+    }
+    public class ArenaOfKingsMech
+    {
+        public int battleTokensCurrent;
     }
     public class AwakeningMech
     {

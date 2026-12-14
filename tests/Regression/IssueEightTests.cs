@@ -97,6 +97,11 @@ internal static class IssueEightTests
             "A boss fight was timed as a stuck wave.");
         Check(!StageFallbackPolicy.TimesWave(0, false, false, true),
             "A wave was timed without a readable stage.");
+        // Issue #23 (0.7.98): the climb at your highest stage is the boss stage; only Max Seconds To Reach Boss times it.
+        Check(!StageFallbackPolicy.TimesWave(200, false, false, true, 200) &&
+              StageFallbackPolicy.TimesWave(199, false, false, true, 200) &&
+              StageFallbackPolicy.TimesWave(200, true, false, true, 200),
+            "Max Seconds Per Wave timed the waves of the boss stage.");
         Check(StageFallbackPolicy.TimesReachBoss(200, 200, false, false) &&
               !StageFallbackPolicy.TimesReachBoss(199, 200, false, false) &&
               !StageFallbackPolicy.TimesReachBoss(200, 200, true, false) &&

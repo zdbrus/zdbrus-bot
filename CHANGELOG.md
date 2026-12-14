@@ -1,5 +1,11 @@
 ﻿# Changelog
 
+## 0.7.98 (2026-12-14)
+- **The boss stage uses Max Seconds To Reach Boss only (issue #23).** 0.7.97 also timed each wave of your highest stage with Max Seconds Per Wave, so a 17-second limit stepped back before the boss could even appear. Your highest stage is now timed only by Max Seconds To Reach Boss (0 = not timed). Max Seconds Per Wave still covers every other stage, including the one a fallback landed on.
+- **Scarab checks the vault after every spin (issue #23).** Spins pay out ancient coins. The bot now looks at your coins after each spin, opens Pharaoh's Vault as soon as it can, then goes back to spinning. Before, it only looked once all spins were done.
+- **New Best Chest Only for the Exotic Merchant (issue #23).** Optional, off by default. On, the bot buys only the best gear chest and saves emblems for it instead of spending what is left on cheaper chests.
+- **Fewer amounts read off the screen (issue #23).** Arena battle tokens and the Alchemist's Dragon blood, Strange dust and Exotic coins now come from the game's own data (what the bag's Currencies tab shows), so the Arena is no longer opened just to count tokens and the numbers read the same in any language.
+
 ## 0.7.97 (2026-12-14)
 - **Max Seconds Per Wave now works everywhere (issue #23).** 0.7.96 stopped timing for the whole "Minutes Between Tries" wait after a fallback, so a climb started early (from F2 or by the game) was never timed: Odin's stage 1366 took 5 minutes with a 5-second limit. It also never timed the stage a fallback landed on, where the game repeats one wave. Now every wave is timed at any stage, and the bot counts the game's own "wave cleared" event, so a repeated wave that is cleared quickly never trips it but a stuck one falls back again. Boss fights are still not timed.
 - **New Max Seconds To Reach Boss (issue #23).** Optional, off by default (0). If the waves of your highest stage take longer than this to get to the boss, the bot steps back Stages To Fall Back instead of waiting for a boss it will most likely lose.

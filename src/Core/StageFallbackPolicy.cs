@@ -114,11 +114,14 @@ public static class StageFallbackPolicy
     /// <summary>
     ///     Every wave the battle sits on is timed, at any stage, including the stage a fallback landed on (issue #23:
     ///     "it stays on the fallen stage no matter how long it takes"). Not during a boss fight, which has the game's
-    ///     own timer. A farmed wave keeps its number, so it is only timed when the game's wave-cleared event can be
-    ///     read (<paramref name="clearsKnown" />); otherwise every quick clear would look like one slow wave.
+    ///     own timer. Not the climb through the waves of your highest stage either: that is the boss stage, and only
+    ///     Max Seconds To Reach Boss times it (issue #23, 0.7.98). A farmed wave keeps its number, so it is only timed
+    ///     when the game's wave-cleared event can be read (<paramref name="clearsKnown" />); otherwise every quick
+    ///     clear would look like one slow wave.
     /// </summary>
-    public static bool TimesWave(int stage, bool farming, bool bossFight, bool clearsKnown)
-        => stage > 0 && !bossFight && (!farming || clearsKnown);
+    public static bool TimesWave(int stage, bool farming, bool bossFight, bool clearsKnown, int maxStage = 0)
+        => stage > 0 && !bossFight && (!farming || clearsKnown) &&
+           !TimesReachBoss(stage, maxStage, farming, false);
 
     /// <summary>Max Seconds To Reach Boss times only the climb through the waves of your highest stage.</summary>
     public static bool TimesReachBoss(int stage, int maxStage, bool farming, bool bossFight)

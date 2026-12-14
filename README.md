@@ -75,7 +75,7 @@ Talents: leave **Talents To Buy** on Recommended and the bot follows a proven ta
 | Area | Automated |
 |------|-----------|
 | **Daily** | Daily rewards, check-in, free shop items, free Mystery Box, mail rewards, daily and weekly quests, battle pass free rewards (skips empty-track scans), opens eligible chests and free Mystery Boxes (keeps the ones you choose) |
-| **Town** | Firestone and meteorite research (your priority order, or an exact Research Plan of spots and levels), alchemist, Oracle rituals and blessings (only the blessings you tick, by priority or kept level with each other), engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, emblem chests), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
+| **Town** | Firestone and meteorite research (your priority order, or an exact Research Plan of spots and levels), alchemist, Oracle rituals and blessings (only the blessings you tick, by priority or kept level with each other), engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, emblem chests, or only the best chest), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
 | **Guild** | Expeditions, free pickaxes, guild crystal, Chaos Rift (collects the last boss reward from mail, buys supplies, does the holy upgrades and Forbidden Knowledge, then hits last; eclipse stones, tomes and the guardians you choose are settings), personal tree, hero awakening, forbidden knowledge |
 | **Map** | Map missions (claims, free speedups, skips when every squad is busy; shortest first, longest first, or keep a few long missions running and fill the rest shortest first), Warfront loot, Liberation missions once a day after reset (Easy 1 star, Normal 2 stars, both, current, or every unlocked difficulty), Dungeon missions once a day after reset |
 | **Battle** | Arena (chooses the lowest readable opponent power within your limit and verifies the preview), war machine levels and blueprints for any machines you pick or your active squad, switches to your arena squad for arena fights and back, clicks coal miners and double-beer dragons the moment they appear |
@@ -191,11 +191,11 @@ logged as well (`[Stage] 250 -> 251`, merged into one line at most every 10 seco
 Under **F1 > Boss Retry**, turn on **Stage Fallback** (off by default). After a lost boss, the bot steps back
 **Stages To Fall Back** stages (3 by default, 1 to 20); this includes a boss the game lost by itself at your
 highest stage. If one wave is not cleared within **Max Seconds Per Wave** (60 seconds by default; 0 turns it
-off), it also steps back **Stages To Fall Back** stages. This works at any stage: while climbing the waves to
-the boss, and on the stage a fallback landed on, where the game repeats one wave (it falls back again if that
-wave is too slow). Every cleared wave starts the clock again; boss fights are not timed. Optional **Max
-Seconds To Reach Boss** (0 = off) steps back when the waves of your highest stage take longer than that to
-get to the boss, since slow waves usually mean a lost boss. If the wave cannot be read, the timers pause and
+off), it also steps back **Stages To Fall Back** stages. This works below your highest stage, including
+the stage a fallback landed on, where the game repeats one wave (it falls back again if that wave is too slow).
+Every cleared wave starts the clock again; boss fights are not timed. Your highest stage is the boss stage:
+only the optional **Max Seconds To Reach Boss** (0 = off) times it, stepping back when its waves take longer
+than that to get to the boss, since slow waves usually mean a lost boss. If the wave cannot be read, the timers pause and
 the log says so once; lost-boss fallback still works. The next try comes after **Minutes Between Tries**. Every step must lower the live stage read
 from the game, or fallback stops and the bot presses Boss as before. If the battle screen's previous-stage
 control is not recognised, the log says so once; press F9 on the battle screen and attach the screen map to a

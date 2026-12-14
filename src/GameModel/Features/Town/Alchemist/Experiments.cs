@@ -25,8 +25,26 @@ public class Experiments : GameElement
             _ => null
         };
 
+    /// <summary>
+    ///     The resource amount from the game's own currency data (the bag's Currencies tab), which needs no screen
+    ///     text and reads the same in any language (issue #23); the number on the Alchemist screen only if it is
+    ///     missing.
+    /// </summary>
     public double ResourceQuantity(string resource)
-        => new GameText(ResourceQuantityPath(resource)).GetParsedDouble();
+    {
+        Il2Cpp.CurrencyCode? code = resource switch
+        {
+            "0" => Il2Cpp.CurrencyCode.DragonBlood,
+            "1" => Il2Cpp.CurrencyCode.StrangeDust,
+            "2" => Il2Cpp.CurrencyCode.ExoticCoin,
+            _ => null
+        };
+        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
+        if (code != null && currencies != null && currencies.TryGetValue(code.Value, out var currency) &&
+            currency != null && double.IsFinite(currency.amount))
+            return currency.amount;
+        return new GameText(ResourceQuantityPath(resource)).GetParsedDouble();
+    }
 
     public IEnumerator Claim()
     {

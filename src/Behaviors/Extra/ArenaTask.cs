@@ -136,6 +136,13 @@ public class ArenaTask : BotTask
             want = before;
             swap = false;
         }
+        // Issue #23: the token count is in the game's own data, so no screen has to be opened just to read it.
+        var arenaMech = Il2Cpp.GameInitialize.MenuLoader?.ArenaOfKingsMech;
+        if (swap && arenaMech != null && arenaMech.battleTokensCurrent <= 0)
+        {
+            Logger.Debug("[Arena] No battle tokens (read from the game's data); squad left alone.");
+            yield break;
+        }
         if (swap)
         {
             yield return OpenArena();
