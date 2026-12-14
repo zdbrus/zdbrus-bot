@@ -122,6 +122,28 @@ internal static class IssueEightTests
     ///     wave number, and a wave stuck for minutes was never timed. With the wave-cleared count each clear restarts
     ///     the clock, and a stuck farmed wave times out.
     /// </summary>
+    public static void BagAnswersCurrencyCounters()
+    {
+        var currencies = Il2Cpp.GameInitialize.HandlerLoader.currencyHandler.currencies;
+        var had = currencies.TryGetValue(Il2Cpp.CurrencyCode.MysteryBox, out var old);
+        currencies[Il2Cpp.CurrencyCode.MysteryBox] = new Il2Cpp.Currency { amount = 1234567 };
+        try
+        {
+            Check(Bag.TryCounter("Menus/X/counters/currencyInteraction (MysteryBox)/quantity", out var amount) &&
+                  amount == 1234567, "A currency counter was not answered from the game's currency data.");
+            Check(!Bag.TryCounter("Menus/X/counters/currencyInteraction (NotACurrency)/quantity", out _) &&
+                  !Bag.TryCounter("Menus/X/itemBg/quantity", out _) &&
+                  !Bag.TryCounter("Menus/X/currencyInteraction (MysteryBox)/icon/quantity", out _),
+                "Something that is not a currency counter was answered from the currency data.");
+            Check(Bag.Summary().Contains("MysteryBox 1,234,567"), "The bag summary left out a currency.");
+        }
+        finally
+        {
+            if (had) currencies[Il2Cpp.CurrencyCode.MysteryBox] = old;
+            else currencies.Remove(Il2Cpp.CurrencyCode.MysteryBox);
+        }
+    }
+
     public static void FarmedWavesAreTimedByClears()
     {
         var now = new DateTime(2026, 12, 14, 3, 36, 0);

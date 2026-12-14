@@ -61,6 +61,7 @@ internal static class Program
             Test("research plan reads spot:level entries (#23)", IssueEightTests.ResearchPlanParsing);
             Test("research plan counts the tree column by column (#23)", IssueEightTests.ResearchPlanCountsColumnByColumn);
             Test("farmed and climbed waves are timed, and a slow climb falls back (#23)", IssueEightTests.FarmedWavesAreTimedByClears);
+            Test("currency counters are read from the game's data, like the bag (#23)", IssueEightTests.BagAnswersCurrencyCounters);
             Test("arena and prestige numbers on dot-thousands PCs are read (#10)", IssueEightTests.NumbersOnDotThousandsPcsAreRead);
             Test("timers written in units are read (#10)", IssueEightTests.TimersInUnitsAreRead);
             Test("game numbers read dot and comma thousands (#10)", IssueEightTests.GameNumbersFollowTheSystemFormat);

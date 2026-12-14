@@ -373,13 +373,7 @@ public class ScarabGameTask : BotTask
         .OfType<PharaohsVaultTask>()
         .Any(task => task.IsEnabled);
 
-    private static double Balance(Il2Cpp.CurrencyCode code)
-    {
-        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
-        return currencies != null && currencies.TryGetValue(code, out var currency) && currency != null
-            ? currency.amount
-            : double.NaN;
-    }
+    private static double Balance(Il2Cpp.CurrencyCode code) => Bag.Amount(code);
 
     /// <summary>
     ///     Token and ancient coin balances are readable without the Tavern. With nothing to spin with and no coin
@@ -756,10 +750,7 @@ public class PharaohsVaultTask : BotTask
             Logger.Debug($"[Pharaoh's Vault] The game's vault check failed ({ex.Message}); using the coin count.");
         }
 
-        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
-        return _lastCost > 0 && currencies != null &&
-               currencies.TryGetValue(Il2Cpp.CurrencyCode.AncientCoin, out var coins) && coins != null &&
-               coins.amount >= _lastCost;
+        return _lastCost > 0 && Bag.Amount(Il2Cpp.CurrencyCode.AncientCoin) >= _lastCost;
     }
 
     internal static IEnumerator OpenAvailableVaults(Action<int> result = null)

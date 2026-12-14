@@ -1,5 +1,8 @@
 ﻿# Changelog
 
+## 0.7.99 (2026-12-14)
+- **Every currency comes from the game's own data (issue #23).** The bot now reads all currency amounts the way the bag's Currencies tab shows them: straight from the game, always current, the same in any language, and never misread off a screen. That covers every counter the bot looks at (gems, ancient coins, tokens, beer, pickaxes, tools, dust, crystals, runes, Arena battle tokens and the rest). When the bot starts, the log lists everything in your bag.
+
 ## 0.7.98 (2026-12-14)
 - **The boss stage uses Max Seconds To Reach Boss only (issue #23).** 0.7.97 also timed each wave of your highest stage with Max Seconds Per Wave, so a 17-second limit stepped back before the boss could even appear. Your highest stage is now timed only by Max Seconds To Reach Boss (0 = not timed). Max Seconds Per Wave still covers every other stage, including the one a fallback landed on.
 - **Scarab checks the vault after every spin (issue #23).** Spins pay out ancient coins. The bot now looks at your coins after each spin, opens Pharaoh's Vault as soon as it can, then goes back to spinning. Before, it only looked once all spins were done.

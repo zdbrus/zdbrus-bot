@@ -94,12 +94,7 @@ public class MeteoriteResearchTask : BotTask
 
     private static bool OneLevelPurchase() => SingleQuantity || QuantityNotUnlocked || OneLevelLeft();
 
-    private static double Balance()
-    {
-        var currencies = GameInitialize.HandlerLoader?.currencyHandler?.currencies;
-        return currencies != null && currencies.TryGetValue(CurrencyCode.Meteorite, out var currency) &&
-               currency != null ? currency.amount : double.NaN;
-    }
+    private static double Balance() => Bag.Amount(CurrencyCode.Meteorite);
 
     private static bool Selected(MeteoriteResearch research)
     {
