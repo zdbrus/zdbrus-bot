@@ -32,6 +32,7 @@ public class Main : MelonMod
     {
         BotSettings.Initialize();
         NativeAutoPlay.Initialize(HarmonyInstance);
+        WaveClears.Initialize(HarmonyInstance);
         BotManager.Initialize();
         AutoSkill.Initialize();
         AutoUpgrade.Initialize();
@@ -98,6 +99,7 @@ public class Main : MelonMod
         ArenaMatchupRecorder.ReportErrors();
         UserActivity.Tick();
         UpdateCheck.Tick();
+        if (_isGameReady) Firebot.UI.ResearchSpotNumbers.Tick();
         // Frozen once, before anything consumes it. A key press lasts the whole frame, so every GetKeyDown
         // below sees the same key: without this, recording F6 would also start AutoUpgrade and recording
         // F1 would also close the panel. It cannot be read later either — the panel consumes the capture,

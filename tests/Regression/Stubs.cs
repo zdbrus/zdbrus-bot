@@ -68,6 +68,9 @@ namespace UnityEngine
         }
 
         public string FullPath => parent == null ? name : parent.FullPath + "/" + name;
+
+        /// <summary>Test-only screen position (x, y, height); null = unreadable.</summary>
+        public (float x, float y, float h)? Spot;
     }
 
     public class GameObject
@@ -532,7 +535,10 @@ namespace Firebot.GameModel.Base
         public bool TryGetScreenPosition(out float x, out float y, out float height)
         {
             x = y = height = 0f;
-            return false;
+            var spot = Root?.Spot;
+            if (spot == null) return false;
+            (x, y, height) = spot.Value;
+            return true;
         }
         public IEnumerable<GameElement> GetChildren()
         {
@@ -730,6 +736,14 @@ namespace Firebot.Behaviors.Extra
             BeforeFind?.Invoke(path);
             return GameObject.Resolve(path)?.transform;
         }
+        public static bool TryGetSpot(Transform node, out float x, out float y, out float height)
+        {
+            x = y = height = 0f;
+            if (node?.Spot == null) return false;
+            (x, y, height) = node.Spot.Value;
+            return true;
+        }
+
         public static IEnumerable<Transform> VisibleChildren(string path)
         {
             var root = Find(path);
@@ -960,7 +974,7 @@ namespace Il2Cpp
         public int levelCap = 25;
         public bool unlocked = true;
     }
-    public enum CurrencyCode { NoblesToken, PharaohsToken, Gem, VoidCrystal, Meteorite }
+    public enum CurrencyCode { NoblesToken, PharaohsToken, Gem, VoidCrystal, Meteorite, MysteryBox }
     public struct PlayTokenSelection
     {
         public CurrencyCode SelectedCurrency;
@@ -974,7 +988,12 @@ namespace Il2Cpp
         public HallOfHeroesMech HallOfHeroesMech = new();
         public AwakeningMech AwakeningMech = new();
         public ScarabGameMech ScarabGameMech = new();
+        public ArenaOfKingsMech ArenaOfKingsMech;
         public TutorialGuidance TutorialGuidance = new();
+    }
+    public class ArenaOfKingsMech
+    {
+        public int battleTokensCurrent;
     }
     public class AwakeningMech
     {
@@ -1147,5 +1166,25 @@ namespace Firebot.Core
     {
         public static void Tick() { }
         public static float SecondsSinceInput => 0f;
+    }
+}
+
+namespace Firebot.Behaviors.Extra
+{
+    /// <summary>Test stand-in: the real one patches the game's wave-cleared method.</summary>
+    internal static class WaveClears
+    {
+        public static bool Ready { get; set; }
+        public static long Count { get; set; }
+        public static void Initialize(HarmonyLib.Harmony harmony) { }
+    }
+}
+
+namespace Firebot.UI
+{
+    /// <summary>Test stand-in: the real one labels the research trees in game.</summary>
+    internal static class ResearchSpotNumbers
+    {
+        public static void Tick() { }
     }
 }

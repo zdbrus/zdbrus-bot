@@ -21,8 +21,11 @@ public static class GameNumber
     private static readonly Regex DisplayDotThousands =
         new(@"^(?<pre>[+\s]*)(?<n>[1-9]\d{0,2}(?:\.\d{3})+)(?<post>\s*%?)$", RegexOptions.Compiled);
 
+    // A comma followed by one or two digits is always a decimal comma: thousands groups have three digits.
+    // Either a K/M/B/T suffix or a percent sign must follow: the temple prints its boost as "+174,7%" on a
+    // German PC (issue #23), and "+1.234,5%" once it passes a thousand. A bare "1,23" stays rejected.
     private static readonly Regex DisplayCommaDecimal =
-        new(@"^(?<pre>[+\s]*)(?<a>\d+),(?<b>\d{1,2})(?<post>\s*[KMBT]\s*%?)$",
+        new(@"^(?<pre>[+\s]*)(?<a>[1-9]\d{0,2}(?:\.\d{3})+|\d+),(?<b>\d{1,2})(?<post>\s*(?:[KMBT]\s*%?|%))$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
@@ -37,7 +40,8 @@ public static class GameNumber
             return m.Groups["pre"].Value + m.Groups["n"].Value.Replace(".", ",") + m.Groups["post"].Value;
         m = DisplayCommaDecimal.Match(t);
         return m.Success
-            ? m.Groups["pre"].Value + m.Groups["a"].Value + "." + m.Groups["b"].Value + m.Groups["post"].Value
+            ? m.Groups["pre"].Value + m.Groups["a"].Value.Replace(".", ",") + "." + m.Groups["b"].Value +
+              m.Groups["post"].Value
             : t;
     }
 

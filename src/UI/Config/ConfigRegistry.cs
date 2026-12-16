@@ -95,6 +95,7 @@ internal static class ConfigRegistry
         ["boss_retry/every_minutes"] = new NumberRange(1f, 60f, true),
         ["boss_retry/fallback_stages"] = new NumberRange(1f, 20f, true),
         ["boss_retry/fallback_seconds"] = new NumberRange(0f, 14400f, true),
+        ["boss_retry/reach_boss_seconds"] = new NumberRange(0f, 14400f, true),
         ["map_missions/long_mission_count"] = new NumberRange(0f, MissionOrderPolicy.LongCountMax, true),
         ["map_missions/long_mission_minutes"] = new NumberRange(0f, MissionOrderPolicy.LongMinutesMax, true)
     };
@@ -515,9 +516,15 @@ internal static class ConfigRegistry
             "Allowed range: 1 to 20. Default: 3.",
 
         ["boss_retry/fallback_seconds"] =
-            "Seconds a wave at your top stage may take before stepping back.\n" +
-            "Bosses and farming are not timed. 0 = only after a lost boss.\n" +
+            "Seconds one wave may take before stepping back, also on the\n" +
+            "stage a fallback landed on. Each cleared wave restarts the clock.\n" +
+            "Your top (boss) stage uses Max Seconds To Reach Boss instead. 0 = off.\n" +
             "Allowed range: 0 to 14400. Default: 60.",
+
+        ["boss_retry/reach_boss_seconds"] =
+            "Seconds the waves of your top stage may take to reach the boss\n" +
+            "before stepping back (slow waves usually lose the boss). 0 = off.\n" +
+            "Allowed range: 0 to 14400. Default: 0.",
 
         ["map_missions/mission_time_order"] =
             "Shorter first is the guide's advice.\n" +
@@ -591,14 +598,24 @@ internal static class ConfigRegistry
             "Numbers show priority. Tap to toggle; Recommended resets, Clear empties.\n" +
             "Fill each available listed upgrade before the next.",
 
-        ["talents/plan"] =
-            "Steps: Name#copy:level, comma-separated, followed in order.\n" +
-            "#2 is the second copy of a repeated talent, top tier first.\n" +
-            "Empty means only the priority list is used.",
-
         ["talents/priority"] =
-            "Numbers show priority; tap to toggle.\n" +
-            "Battle cry and Fate first; locked talents are skipped.",
+            "Recommended = the bot follows a proven talent guide.\n" +
+            "Tap talents to make your own list: only those are bought,\n" +
+            "in number order, each to max. Recommended switches back.",
+
+        ["firestone_research/research_plan"] =
+            "Optional. Spot numbers show on the tree in game. 8:5 = spot 8\n" +
+            "to level 5; 16 = max spot 16. Free slots: plan first, then your\n" +
+            "ticked Research Priority. Empty: Research Priority as before.",
+
+        ["meteorite_research/plan"] =
+            "Optional. Spot numbers show on the tree in game. 8:5 = spot 8\n" +
+            "to level 5; 13 = max spot 13. Filled: only these spots are bought,\n" +
+            "in order. Empty: Priority as before.",
+
+        ["talents/limits"] =
+            "Optional. Most points per talent, e.g. Leadership:10, Battle cry:5.\n" +
+            "0 = never buy it. Leave empty for no limits.",
 
         ["oracle_blessings/priority"] =
             "Numbers show priority; tap to toggle.\n" +
@@ -626,6 +643,10 @@ internal static class ConfigRegistry
         ["exotic_merchant/priority"] =
             "Numbers show priority. Tap to toggle; Recommended resets, Clear empties.\n" +
             "Level-locked upgrades wait until you can unlock them.",
+
+        ["exotic_merchant/best_chest_only"] =
+            "On: buy only the best gear chest and save emblems for it.\n" +
+            "Off: buy the best chest first, then cheaper ones with what is left. Default: off.",
 
         ["war_machine_upgrade/war_machine"] =
             "Numbers show machine order. Tap to toggle; Recommended resets, Clear empties.\n" +

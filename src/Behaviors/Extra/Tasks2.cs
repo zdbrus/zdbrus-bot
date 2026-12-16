@@ -373,13 +373,7 @@ public class ScarabGameTask : BotTask
         .OfType<PharaohsVaultTask>()
         .Any(task => task.IsEnabled);
 
-    private static double Balance(Il2Cpp.CurrencyCode code)
-    {
-        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
-        return currencies != null && currencies.TryGetValue(code, out var currency) && currency != null
-            ? currency.amount
-            : double.NaN;
-    }
+    private static double Balance(Il2Cpp.CurrencyCode code) => Bag.Amount(code);
 
     /// <summary>
     ///     Token and ancient coin balances are readable without the Tavern. With nothing to spin with and no coin
@@ -421,24 +415,37 @@ public class ScarabGameTask : BotTask
             yield break;
         }
 
-        if (_play.Value)
+        var vaultOn = ScarabVaultPolicy.ShouldCheck(_vault.Value, DedicatedVaultTaskEnabled, afterScarabPlay: true);
+        // Spins pay out ancient coins. With the vault on, the coins are looked at after every spin and the vault is
+        // opened as soon as it can be, then the spins go on (issue #23: "scarab still does not look at the Ancient
+        // Coins after each spin if pharao's vault can be opened").
+        for (var round = 0; round < 20; round++)
         {
-            _autoPlay = new ScarabAutoPlay(() => IsEnabled && _play.Value, () => _allowPharaoh.Value);
-            yield return _autoPlay.Execute();
-            if (_autoPlay.ResumeSoon)
+            var vaultReady = false;
+            if (_play.Value && Ui.Visible(S))
             {
-                NextRunTime = DateTime.Now.AddMinutes(1);
-                BubbleQuietUntil = NextRunTime;
+                _autoPlay = new ScarabAutoPlay(() => IsEnabled && _play.Value, () => _allowPharaoh.Value,
+                    vaultOn ? PharaohsVaultTask.CanOpen : null);
+                yield return _autoPlay.Execute();
+                vaultReady = _autoPlay.VaultReady;
+                if (_autoPlay.ResumeSoon)
+                {
+                    NextRunTime = DateTime.Now.AddMinutes(1);
+                    BubbleQuietUntil = NextRunTime;
+                }
+                OnStopped();
             }
-            OnStopped();
-        }
 
-        if (ScarabVaultPolicy.ShouldCheck(_vault.Value, DedicatedVaultTaskEnabled, afterScarabPlay: true) &&
-            Ui.Clickable(H + "/actionButtons/pharaohVault"))
-        {
-            yield return Ui.Click(H + "/actionButtons/pharaohVault", 1.5f);
-            yield return PharaohsVaultTask.OpenAvailableVaults();
-            if (Ui.Visible(V)) yield return Ui.Click(V + "/closeButton", 1f);
+            var opened = 0;
+            if (vaultOn && Ui.Visible(S) && Ui.Clickable(H + "/actionButtons/pharaohVault"))
+            {
+                yield return Ui.Click(H + "/actionButtons/pharaohVault", 1.5f);
+                yield return PharaohsVaultTask.OpenAvailableVaults(count => opened = count);
+                if (Ui.Visible(V)) yield return Ui.Click(V + "/closeButton", 1f);
+            }
+
+            // Spin on only when the spins paused for the vault and it really opened.
+            if (!vaultReady || opened == 0 || !IsEnabled || !BotManager.IsRunning) break;
         }
 
         if (Ui.Visible(S)) yield return Ui.Click(S + "/closeButton");
@@ -724,7 +731,29 @@ public class PharaohsVaultTask : BotTask
         yield return Ui.LeaveTavern();
     }
 
-    internal static IEnumerator OpenAvailableVaults()
+    /// <summary>The last opening cost read on the vault screen; 0 until the vault was seen once.</summary>
+    private static double _lastCost;
+
+    /// <summary>
+    ///     Whether the vault can be opened, read without opening any screen: the game's own check, or else the ancient
+    ///     coins from the game's currency data against the last opening cost seen.
+    /// </summary>
+    internal static bool CanOpen()
+    {
+        try
+        {
+            var mech = Il2Cpp.GameInitialize.MenuLoader?.PharaohsVaultMech;
+            if (mech != null) return mech.CanOpenAtLeast1();
+        }
+        catch (Exception ex)
+        {
+            Logger.Debug($"[Pharaoh's Vault] The game's vault check failed ({ex.Message}); using the coin count.");
+        }
+
+        return _lastCost > 0 && Bag.Amount(Il2Cpp.CurrencyCode.AncientCoin) >= _lastCost;
+    }
+
+    internal static IEnumerator OpenAvailableVaults(Action<int> result = null)
     {
         var opened = 0;
         for (var n = 0; n < 10 && Ui.Visible(V); n++)
@@ -736,6 +765,8 @@ public class PharaohsVaultTask : BotTask
                 Logger.Warning("[Pharaoh's Vault] Could not read the opening cost; stopping.");
                 break;
             }
+
+            _lastCost = cost;
 
             if (before < cost)
             {
@@ -759,6 +790,7 @@ public class PharaohsVaultTask : BotTask
         }
 
         Logger.Info($"[Pharaoh's Vault] Confirmed {opened} opening(s).");
+        result?.Invoke(opened);
     }
 }
 
@@ -1195,8 +1227,8 @@ public class OpenChestsTask : BotTask
 ///     <para>
 ///         Every boss fight is followed to its end, both the bot's own presses and the fights the game starts itself
 ///         after clearing a stage's waves, and the result is logged (issue #12). With Stage Fallback on (issue #6) a
-///         lost boss steps back the configured distance; a wave at your highest stage that takes too long to clear
-///         steps back one stage. The next try comes after "Minutes Between Tries".
+///         lost boss, a wave at any stage that takes too long to clear, and (optionally) a highest stage whose waves
+///         take too long to reach the boss all step back the configured distance (issue #23). The next try comes after "Minutes Between Tries".
 ///     </para>
 /// </summary>
 public class BossRetryTask : BotTask
@@ -1222,6 +1254,9 @@ public class BossRetryTask : BotTask
     private MelonPreferences_Entry<bool> _fallbackSecondsMigrated;
     private MelonPreferences_Entry<bool> _climbBack;
     private readonly WaveTimeoutTracker _waveTimer = new();
+    private readonly StageTimeoutTracker _reachTimer = new();
+    private MelonPreferences_Entry<int> _reachSeconds;
+    private bool _reachTimedOut;
     private readonly BossFightWatch _watch = new();
     private bool _fellBack;
     private int _lastAttemptStage;
@@ -1230,7 +1265,6 @@ public class BossRetryTask : BotTask
     private bool _waveTimedOut;
     private bool _selfRequested;
     private DateTime _retryDueAt;
-    private DateTime _waveTimeoutBlockedUntil;
     private bool _stepping;
     private DateTime _steppingSince;
     private bool _sampling;
@@ -1266,8 +1300,10 @@ public class BossRetryTask : BotTask
         _legacyFallbackMinutes = c.CreateEntry("fallback_minutes", 1, "Previous Max Minutes Per Wave",
             "Kept to convert the previous setting to seconds.", is_hidden: true);
         _fallbackSeconds = c.CreateEntry("fallback_seconds", 60, "Max Seconds Per Wave",
-            "Fall back one stage if a wave at your highest stage is not cleared within this time. Boss fights and " +
-            "farming are not timed. 0 = only after a lost boss. Up to 14400 seconds. Default: 60.");
+            "Fall back Stages To Fall Back if one wave is not cleared within this time, also on the stage a fallback " +
+            "landed on. Each cleared wave starts the clock again. Your highest (boss) stage uses Max Seconds To " +
+            "Reach Boss instead. 0 = off. " +
+            "Up to 14400 seconds. Default: 60.");
         _fallbackSecondsMigrated = c.CreateEntry("fallback_seconds_migrated", false, "Fallback Seconds Migrated",
             "Kept by the bot.", is_hidden: true);
         if (!_fallbackSecondsMigrated.Value)
@@ -1276,6 +1312,9 @@ public class BossRetryTask : BotTask
             _fallbackSecondsMigrated.Value = true;
             c.SaveToFile();
         }
+        _reachSeconds = c.CreateEntry("reach_boss_seconds", 0, "Max Seconds To Reach Boss",
+            "Fall back Stages To Fall Back if the waves of your highest stage take longer than this to get to the " +
+            "boss (slow waves usually mean a lost boss). 0 = off. Up to 14400 seconds. Default: 0.");
         _climbBack = c.CreateEntry("climb_back", true, "Climb Back After Fallback",
             "After a fall back, return to your highest stage with the next-stage arrow before pressing Boss. " +
             "Only applies after the bot itself fell back. Default: on.");
@@ -1376,6 +1415,8 @@ public class BossRetryTask : BotTask
         _watch.Clear();
         _waveTimer.Reset();
         _waveTimedOut = false;
+        _reachTimer.Reset();
+        _reachTimedOut = false;
         _stepping = false;
         _loggedStage = 0;
         _lastBossFight = false;
@@ -1456,6 +1497,12 @@ public class BossRetryTask : BotTask
         else Logger.Debug(line);
         if (stage == _climbedToStage) _climbedToStage = 0;
         if (result == BossResult.Left && attempt > 0) BossAttemptTracker.Forget(stage);
+        // The game fights the boss by itself once the waves are cleared, so with Stage Fallback and Climb Back the
+        // bot rarely presses Boss. Those lost fights are tries too, or Temple Prestige's boss tries stayed at 0
+        // (issue #23). The bot's own presses are counted when it presses.
+        if (result == BossResult.NotBeaten && attempt == 0 && BossAttemptPolicy.CountsGameFight(stage,
+                PlayerStats.TryGetMaxStage(out var highest) ? highest : 0))
+            BossAttemptTracker.RecordAttempt(stage);
 
         if (result == BossResult.NotBeaten && _fallback?.Value == true &&
             (attempt > 0 || PlayerStats.TryGetMaxStage(out var max) && stage >= max))
@@ -1486,37 +1533,62 @@ public class BossRetryTask : BotTask
     }
 
     /// <summary>
-    ///     Times the wave at your highest stage by the game's own wave counter (issue #12: reading enemy health bars
-    ///     failed, so the old timer never ran). Boss fights, farming, lower stages and the wait after a fallback are
-    ///     not timed.
+    ///     Times the wave the battle is on, at any stage (issue #23), by the game's wave counter and its wave-cleared
+    ///     event; and, with Max Seconds To Reach Boss, the climb through the waves of your highest stage. Boss fights
+    ///     are not timed. Before 0.7.97 only the highest stage was timed, and not at all until the next try after a
+    ///     fallback, so a climb started early from F2 was never timed.
     /// </summary>
     private void TimeWave(bool stageKnown, int stage, bool bossFight, DateTime now)
     {
-        if (_fallback?.Value != true || _fallbackSeconds.Value <= 0)
+        var waveOn = _fallback?.Value == true && _fallbackSeconds.Value > 0;
+        var reachOn = _fallback?.Value == true && _reachSeconds.Value > 0;
+        if (!waveOn) _waveTimedOut = false;
+        if (!reachOn) _reachTimedOut = false;
+        if (!waveOn && !reachOn)
         {
             _waveTimer.Reset();
-            _waveTimedOut = false;
+            _reachTimer.Reset();
             return;
         }
 
         if (!stageKnown || !PlayerStats.TryGetCurrentWave(out var wave, out var farming))
         {
             _waveTimer.Reset();
+            _reachTimer.Reset();
             if (stageKnown && !_waveReadWarned)
             {
                 _waveReadWarned = true;
-                Logger.Warning("[Boss Retry] The wave could not be read, so Max Seconds Per Wave is paused. " +
-                               "Fallback after a lost boss still works.");
+                Logger.Warning("[Boss Retry] The wave could not be read, so Max Seconds Per Wave and Max Seconds To " +
+                               "Reach Boss are paused. Fallback after a lost boss still works.");
             }
 
             return;
         }
 
-        var timed = now >= _waveTimeoutBlockedUntil && PlayerStats.TryGetMaxStage(out var max) &&
-                    StageFallbackPolicy.TimesWave(stage, max, farming, bossFight, FightUp(false));
-        if (!_waveTimer.Observe(stage, wave, timed, now, _fallbackSeconds.Value) || _waveTimedOut) return;
-        _waveTimedOut = true;
-        RunSoon();
+        if (_stepping)
+        {
+            // The bot's own arrow presses change the stage several times a second; time the stage it ends on.
+            _waveTimer.Reset();
+            _reachTimer.Reset();
+            return;
+        }
+
+        var maxKnown = PlayerStats.TryGetMaxStage(out var max);
+        var waveTimed = waveOn && StageFallbackPolicy.TimesWave(stage, farming, bossFight, WaveClears.Ready,
+            maxKnown ? max : 0);
+        if (_waveTimer.Observe(stage, wave, waveTimed, now, _fallbackSeconds.Value, WaveClears.Count) && !_waveTimedOut)
+        {
+            _waveTimedOut = true;
+            RunSoon();
+        }
+
+        var reachTimed = reachOn && maxKnown &&
+                         StageFallbackPolicy.TimesReachBoss(stage, max, farming, bossFight);
+        if (_reachTimer.Observe(stage, reachTimed, now, _reachSeconds.Value) && !_reachTimedOut)
+        {
+            _reachTimedOut = true;
+            RunSoon();
+        }
     }
 
     private void RunSoon()
@@ -1553,28 +1625,34 @@ public class BossRetryTask : BotTask
         var stageKnown = PlayerStats.TryGetCurrentStage(out var stage);
         var bossFight = BossFightRunning(out _, out _);
 
+        // Read on the flag's own run, from the tracker that raised it: a wave cleared in between cancels it.
         var waveFlagged = _waveTimedOut;
         _waveTimedOut = false;
         var waveTimedOut = waveFlagged && stageKnown && _waveTimer.IsTimedOut(stage, now, _fallbackSeconds.Value);
-        if (waveTimedOut)
-        {
-            _waveTimer.Reset();
-            _waveTimeoutBlockedUntil = _retryDueAt;
-        }
+        if (waveFlagged) _waveTimer.Reset();
+        var reachFlagged = _reachTimedOut;
+        _reachTimedOut = false;
+        var reachTimedOut = reachFlagged && stageKnown && _reachTimer.IsTimedOut(stage, now, _reachSeconds.Value);
+        if (reachFlagged) _reachTimer.Reset();
 
         if (_lostBossStage > 0 && stageKnown && stage != _lostBossStage) _lostBossStage = 0;
         var lostStage = _lostBossStage > 0 ? _lostBossStage : due && !_watch.Active ? _lastAttemptStage : 0;
         var fightUp = !bossFight && Ui.Clickable(FindFightButton());
         var reason = stageKnown
-            ? StageFallbackPolicy.Decide(_fallback.Value, stage, lostStage, fightUp, waveTimedOut, bossFight)
+            ? StageFallbackPolicy.Decide(_fallback.Value, stage, lostStage, fightUp, waveTimedOut, bossFight,
+                reachTimedOut)
             : StageFallbackReason.None;
         if (reason != StageFallbackReason.None)
         {
             var target = StageFallbackPolicy.Target(stage, _fallbackStages.Value, reason);
-            Logger.Info(reason == StageFallbackReason.LostBoss
-                ? $"[Boss Retry] Lost the boss at stage {stage}; falling back to stage {target}."
-                : $"[Boss Retry] A wave at stage {stage} was not cleared within {_fallbackSeconds.Value} seconds; " +
-                  $"falling back one stage to {target}.");
+            Logger.Info(reason switch
+            {
+                StageFallbackReason.LostBoss => $"[Boss Retry] Lost the boss at stage {stage}; falling back to stage {target}.",
+                StageFallbackReason.ReachBoss => $"[Boss Retry] The waves of stage {stage} did not reach the boss " +
+                                                 $"within {_reachSeconds.Value} seconds; falling back to stage {target}.",
+                _ => $"[Boss Retry] A wave at stage {stage} was not cleared within {_fallbackSeconds.Value} seconds; " +
+                     $"falling back to stage {target}."
+            });
             var reached = stage;
             BeginStepping();
             yield return FallBack(stage, target, value => reached = value);
@@ -1584,11 +1662,14 @@ public class BossRetryTask : BotTask
             if (reached < stage)
             {
                 _waveTimer.Reset();
+                _reachTimer.Reset();
                 _fellBack = true;
                 _retryDueAt = DateTime.Now.AddMinutes(interval);
-                _waveTimeoutBlockedUntil = _retryDueAt;
                 NextRunTime = _retryDueAt;
-                Logger.Info($"[Boss Retry] Now farming stage {reached}; next try in {interval} minute(s).");
+                Logger.Info($"[Boss Retry] Now farming stage {reached}; next try in {interval} minute(s)." +
+                            (_fallbackSeconds.Value > 0
+                                ? $" A wave here slower than {_fallbackSeconds.Value} seconds falls back again."
+                                : ""));
                 yield break;
             }
         }

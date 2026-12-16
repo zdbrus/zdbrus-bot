@@ -58,6 +58,10 @@ internal static class Program
             Test("Chaos Rift claims mail, buys, upgrades and spends knowledge before the hits (#12)", IssueEightTests.ChaosRiftHitsLast);
             Test("Chaos Rift stops hitting before the task time limit and comes back (#12)", IssueEightTests.ChaosRiftHitsStopBeforeTimeLimit);
             Test("research nodes are numbered by screen position (#10)", IssueEightTests.ResearchNodesAreNumberedByScreenPosition);
+            Test("research plan reads spot:level entries (#23)", IssueEightTests.ResearchPlanParsing);
+            Test("research plan counts the tree column by column (#23)", IssueEightTests.ResearchPlanCountsColumnByColumn);
+            Test("farmed and climbed waves are timed, and a slow climb falls back (#23)", IssueEightTests.FarmedWavesAreTimedByClears);
+            Test("currency counters are read from the game's data, like the bag (#23)", IssueEightTests.BagAnswersCurrencyCounters);
             Test("arena and prestige numbers on dot-thousands PCs are read (#10)", IssueEightTests.NumbersOnDotThousandsPcsAreRead);
             Test("timers written in units are read (#10)", IssueEightTests.TimersInUnitsAreRead);
             Test("game numbers read dot and comma thousands (#10)", IssueEightTests.GameNumbersFollowTheSystemFormat);
@@ -89,6 +93,8 @@ internal static class Program
             Test("talent guide plan holds points at locked or misread steps", AutoPlayTests.TalentGuidePlanHolds);
             Test("talent guide plan parses and validates", AutoPlayTests.TalentPlanParsing);
             Test("talent guide adds a filler point to open a locked tier", AutoPlayTests.TalentGuideFillerOpensTier);
+            Test("talents on your own list buy only ticked talents (issue #23)", AutoPlayTests.TalentOwnListOnly);
+            Test("talent point limits stop a talent at its limit (issue #23)", AutoPlayTests.TalentPointLimits);
             Test("awakening Auto respects every supported batch size", AutoPlayTests.AwakeningBatches);
             Test("native Auto rejects unconfirmed purchases and releases on cancellation", AutoPlayTests.AutoSafety);
             Test("Scarab x1 spins enforce token boundaries before native requests", AutoPlayTests.ScarabBoundaries);
@@ -118,6 +124,7 @@ internal static class Program
             Test("research handles multiple slots in priority order", ResearchMultipleSlots);
             Test("research refuses stale or failed previews", ResearchPreviewFailures);
             Test("research retries a blocked fallback with another slot running", ResearchBlockedFallback);
+            Test("firestone research plan follows spots and levels (#23)", ResearchPlanFollowsSpots);
             Test("launch opt-in enables only automation switches", AutomationTests.LaunchOverrides);
             Test("guide-order migration markers save to their owning settings", AutomationTests.GuideOrderMarkerPersists);
             Test("F2 task switch shares the F1 enabled setting", AutomationTests.StatusTaskToggle);
@@ -149,6 +156,7 @@ internal static class Program
             Test("meteorite research waits for both the level and exact debit before buying again", MeteoriteTests.Receipts);
             Test("meteorite research forces single-level purchases and preserves priorities", MeteoriteTests.QuantityAndPriorities);
             Test("meteorite research stops on unreadable native state", MeteoriteTests.Unreadable);
+            Test("meteorite research plan follows spots and levels (#23)", MeteoriteTests.ResearchPlanSpots);
         }
         finally
         {
@@ -195,7 +203,14 @@ internal static class Program
         Near(gain, 2000000);
         Check(PrestigePolicy.TryParseGain("+0%", out gain), "A zero preview was treated as unreadable.");
         Near(gain, 0);
-        foreach (var invalid in new[] { "", "1000%", "+15.7cz%", "+1,23%", "+NaN%", "+9e99%" })
+        // A German PC prints a decimal comma (issue #23: "+174,7%" was reported as unreadable).
+        Check(PrestigePolicy.TryParseGain("+174,7%", out gain), "A decimal-comma preview was rejected.");
+        Near(gain, 174.7);
+        Check(PrestigePolicy.TryParseGain("+1,23%", out gain), "A two-digit decimal comma was rejected.");
+        Near(gain, 1.23);
+        Check(PrestigePolicy.TryParseGain("+1.234,5%", out gain), "Dot thousands with a decimal comma were rejected.");
+        Near(gain, 1234.5);
+        foreach (var invalid in new[] { "", "1000%", "+15.7cz%", "+1,2345%", "+NaN%", "+9e99%" })
             Check(!PrestigePolicy.TryParseGain(invalid, out _), $"Accepted {invalid}.");
     }
 
@@ -275,6 +290,18 @@ internal static class Program
         Check(BossAttemptTracker.CountAtStage(1055) == 0, "Attempts leaked to a different stage.");
         Check(BossAttemptTracker.RecordAttempt(1055) == 1, "A new stage did not start a fresh attempt count.");
         BossAttemptTracker.Reset();
+
+        // Issue #23: the game's own lost boss fights count at your highest stage, and a Boss Retry fallback
+        // (current stage below the run's highest) is not a new run.
+        Check(BossAttemptPolicy.CountsGameFight(1305, 1305) && !BossAttemptPolicy.CountsGameFight(1302, 1305) &&
+              !BossAttemptPolicy.CountsGameFight(1305, 0), "Game-fought bosses were counted at the wrong stage.");
+        Check(BossAttemptPolicy.RunStage(1302, 1305) == 1305 && BossAttemptPolicy.RunStage(1302, 0) == 1302,
+            "The run was not measured by its highest stage.");
+        Check(!BossAttemptPolicy.IsNewRun(1305, 1305, true), "A fallback with the highest stage known counted as a new run.");
+        Check(BossAttemptPolicy.IsNewRun(1305, 40, true), "A prestige (highest stage dropped) was not a new run.");
+        Check(!BossAttemptPolicy.IsNewRun(1305, 1302, false), "A fallback-sized drop counted as a new run.");
+        Check(BossAttemptPolicy.IsNewRun(1305, 1200, false), "A big drop with only the current stage was not a new run.");
+        Check(!BossAttemptPolicy.IsNewRun(0, 5, true), "A first reading counted as a new run.");
     }
 
     private static void LiveStageReading()
@@ -1798,6 +1825,68 @@ if ($Mode -eq 'handler') {
         first.onClick.Action = () => fixture.Selected.Add(12);
         Run(ResearchTask("13,7").Execute());
         Check(fixture.Starts == 0 && fixture.Selected.SequenceEqual(new[] { 12 }), "Failed high-priority preview fell through.");
+    }
+
+    private static void ResearchPlanFollowsSpots()
+    {
+        // 16 nodes, 4 columns of 4. Game order is row by row; the plan counts column by column, so spot 2 is the
+        // second node of the first column (id 4) and spot 5 the top of the second column (id 1).
+        var levels = new Dictionary<int, (int level, int max)> { [4] = (3, 10), [1] = (0, 10) };
+        ResearchFixture Fixture(int slots)
+        {
+            var fixture = SetupResearch(slots);
+            var tree = Paths.MenusLoc.CanvasLoc.TownLoc.LibraryLoc.NodeLoc.Root + "/tree1";
+            var levelText = Paths.MenusLoc.CanvasLoc.TownLoc.LibraryLoc.PreviewLoc.Root + "/bg/researchLevelText";
+            for (var id = 0; id < 16; id++)
+            {
+                var node = GameObject.Resolve(tree + "/firestoneResearch" + id);
+                node.transform.Spot = (id % 4 * 150f, 1000f - id / 4 * 120f, 90f);
+                node.TryGetComponent(out Button button);
+                var open = button.onClick.Action;
+                var current = id;
+                button.onClick.Action = () =>
+                {
+                    open();
+                    var (level, max) = levels.TryGetValue(current, out var known) ? known : (0, 10);
+                    GameText.Texts[levelText] = $"Level {level}/{max}";
+                };
+            }
+            return fixture;
+        }
+        FirestoneResearchTask Task(string plan)
+        {
+            var task = ResearchTask("13,7,1");
+            ((MelonPreferences_Entry<string>)MelonPreferences.Categories["firestone_research"].Entries["research_plan"]).Value = plan;
+            return task;
+        }
+
+        string Glow(int id) => Paths.MenusLoc.CanvasLoc.TownLoc.LibraryLoc.NodeLoc.Root + $"/tree1/firestoneResearch{id}/glow";
+
+        // Odin's case (issue #23): the plan can fill only one slot, so the other goes to the ticked priority list
+        // (13 = id 12 first) instead of staying empty.
+        var done = Fixture(2);
+        Run(Task("2:3, 5").Execute());
+        Check(done.Starts == 2 && done.Selected.Contains(4) && GameObject.Resolve(Glow(1)).activeSelf &&
+              GameObject.Resolve(Glow(12)).activeSelf && !done.Selected.Contains(6),
+            $"Plan 2:3,5 then priority selected {string.Join(",", done.Selected)} and started {done.Starts}.");
+
+        // With a plan and nothing ticked, nothing outside the plan is started.
+        var planOnly = Fixture(2);
+        var onlyTask = Task("5");
+        ((MelonPreferences_Entry<string>)MelonPreferences.Categories["firestone_research"].Entries["research_priority"]).Value = "";
+        Run(onlyTask.Execute());
+        Check(planOnly.Starts == 1 && GameObject.Resolve(Glow(1)).activeSelf,
+            $"Plan-only started {planOnly.Starts} with selections {string.Join(",", planOnly.Selected)}.");
+
+        var below = Fixture(1);
+        Run(Task("2:5, 5").Execute());
+        Check(below.Starts == 1 && below.Selected.SequenceEqual(new[] { 4 }),
+            $"Plan 2:5 selected {string.Join(",", below.Selected)}.");
+
+        var blind = SetupResearch(1);
+        Run(Task("2").Execute());
+        Check(blind.Starts == 0, "Research Plan started research with an unreadable tree layout.");
+        ((MelonPreferences_Entry<string>)MelonPreferences.Categories["firestone_research"].Entries["research_plan"]).Value = "";
     }
 
     private static void ResearchBlockedFallback()

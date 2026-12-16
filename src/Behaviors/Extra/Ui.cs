@@ -297,11 +297,40 @@ internal static class Ui
     ///     Reads a plain count such as "2,665", "x5", "0/5" (the part before the slash) or "Level 8/40" (8).
     ///     Returns -1 when the text has no number. Abbreviated values ("1.9K") are expanded.
     /// </summary>
-    public static double NumberAt(string path) => Parse(Text(path));
+    /// <remarks>
+    ///     Currency counters ("currencyInteraction (X)/quantity") are answered from the game's currency data, the
+    ///     bag's Currencies tab, when it has that currency, so they are never misread from the screen (issue #23).
+    ///     A hidden counter still reads -1, as before.
+    /// </remarks>
+    public static double NumberAt(string path)
+    {
+        var text = Text(path);
+        return text.Length > 0 && Bag.TryCounter(path, out var amount) ? amount : Parse(text);
+    }
 
     public static double NumberOf(Transform t) => Parse(Text(t));
 
     public static double Parse(string text) => GameNumber.Parse(text);
+
+    /// <summary>Where a node sits on screen and how tall it is, for numbering a tree the way the player counts it.</summary>
+    public static bool TryGetSpot(Transform node, out float x, out float y, out float height)
+    {
+        x = y = height = 0f;
+        try
+        {
+            if (node == null) return false;
+            var position = node.position;
+            x = position.x;
+            y = position.y;
+            var rect = node.TryCast<RectTransform>();
+            if (rect != null) height = Mathf.Abs(rect.rect.height * rect.lossyScale.y);
+            return float.IsFinite(x) && float.IsFinite(y);
+        }
+        catch (System.Exception)
+        {
+            return false;
+        }
+    }
 
     public static IEnumerable<Transform> VisibleChildren(string path)
     {

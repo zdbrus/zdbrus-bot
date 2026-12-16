@@ -256,6 +256,36 @@ internal static class MeteoriteTests
             "A locked research blocked available research.");
     }
 
+    public static void ResearchPlanSpots()
+    {
+        // On screen Raining gold is left (spot 1) and Attribute damage right (spot 2), the reverse of the
+        // game's list order. "1:2" buys only Raining gold, only up to level 2, even with meteorites left over.
+        var g = Setup(2381);
+        GameObject.Resolve(Tree + "/research1").transform.Spot = (0f, 500f, 60f);
+        GameObject.Resolve(Tree + "/research0").transform.Spot = (100f, 500f, 60f);
+        ((MelonPreferences_Entry<string>)MelonPreferences.Categories["meteorite_research"].Entries["plan"]).Value = "1:2";
+        g.Run();
+        Check(g.Purchases.SequenceEqual(new[] { g.Low.name, g.Low.name }) && g.Low.level == 2 && g.High.level == 0,
+            $"Research Plan bought {string.Join(",", g.Purchases)}.");
+
+        // Next pass: spot 1 is at its level, so the plan moves on to spot 2.
+        var next = Setup(2381);
+        next.Low.level = 2;
+        GameObject.Resolve(Tree + "/research1").transform.Spot = (0f, 500f, 60f);
+        GameObject.Resolve(Tree + "/research0").transform.Spot = (100f, 500f, 60f);
+        ((MelonPreferences_Entry<string>)MelonPreferences.Categories["meteorite_research"].Entries["plan"]).Value = "1:2, 2:1";
+        next.Run();
+        Check(next.Purchases.SequenceEqual(new[] { next.High.name }) && next.High.level == 1 && next.Low.level == 2,
+            $"Research Plan second step bought {string.Join(",", next.Purchases)}.");
+
+        // Unreadable layout: nothing is bought rather than guessing which spot a number means.
+        var blind = Setup(2381);
+        ((MelonPreferences_Entry<string>)MelonPreferences.Categories["meteorite_research"].Entries["plan"]).Value = "1";
+        blind.Run();
+        Check(blind.Purchases.Count == 0, "Research Plan bought with an unreadable tree layout.");
+        ((MelonPreferences_Entry<string>)MelonPreferences.Categories["meteorite_research"].Entries["plan"]).Value = "";
+    }
+
     public static void Unreadable()
     {
         foreach (var change in new Action<Game>[]

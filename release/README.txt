@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.93 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.99 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -63,8 +63,8 @@ With Balance selected, it goes round the selected slots again and again (up to 2
 none can be bought, so each slot is maxed as far as gold allows. It uses gaps between tasks, finishes its
 first round before handing over, and stops further rounds when a task is ready. Focus still pauses as
 soon as a task is approaching.
-Wait For Player (F1 > General, default 20 seconds): after you click, type, scroll or move the mouse the
-bot opens or closes nothing for that long, on any screen; a screen you opened stays yours 3x as long (the hub a task leaves open does not count, and is closed after a 10 second pause).
+Wait For Player (F1 > General, default 20 seconds): after you click, type, scroll or move the mouse in
+Firestone (not in another window) the bot opens or closes nothing for that long, on any screen; a screen you opened stays yours 3x as long (the hub a task leaves open does not count, and is closed after a 10 second pause).
 AutoUpgrade and the idle cleanup wait too. Temple Prestige checks no longer close screens; Boss Retry never waits
 and only closes a screen the bot itself left open over the Boss button.
 Boss Retry follows every boss fight to its end and logs the result: "Attempt N at stage S: boss beaten" or
@@ -72,10 +72,16 @@ Boss Retry follows every boss fight to its end and logs the result: "Attempt N a
 is followed too ("The game's own boss fight at stage S: boss not beaten"). With Stage Fallback on, stage
 changes are logged as "[Stage] 250 -> 251".
 Stage Fallback (F1 > Boss Retry, off by default): after a lost boss, step back Stages To Fall Back
-(default 3); if a wave at your highest stage is not cleared within Max Seconds Per Wave (default 60
-seconds), step back exactly one stage. The timer follows the game's own wave counter, so every cleared wave
-starts a fresh timer; boss fights and farming are not timed. If the wave cannot be read, timed fallback
-pauses and the log says so; lost-boss fallback still works.
+(default 3); if one wave is not cleared within Max Seconds Per Wave (default 60 seconds), also step back
+Stages To Fall Back. This works below your highest stage, also on the stage a fallback landed on; every
+cleared wave starts the clock again and boss fights are not timed. Your highest (boss) stage is timed only
+by the optional Max Seconds To Reach Boss (0 = off): step back when its waves take longer than that to get
+to the boss. If the wave cannot be
+read, the timers pause and the log says so; lost-boss fallback still works.
+Research Plan (F1 > Firestone Research and F1 > Meteorite Research, optional): open the tree in game and
+each spot shows its number in a small yellow box. "8:5, 9:5, 16" researches spot 8 to level 5, then spot 9
+to level 5, then maxes spot 16. Firestone: free slots go to the plan first, then to your ticked Research
+Priority items. Meteorite: only the plan's spots are bought. Write a new plan for each new tree.
 The next try comes after Minutes Between Tries. Each step must lower the live stage or fallback stops.
 Numbered priority chips keep your chosen order: tap to remove an item, then tap it to add it last.
 Clear empties a list; Recommended puts back the guide order (Aurora's Steam Complete Guide).
@@ -84,7 +90,7 @@ War machine levels get expedition tokens before the Personal Tree, and one chest
 Upgrade buyers hold for an unaffordable higher tier rather than spending on lower tiers; level-locked
 Exotic upgrades are skipped until unlocked. Previously unknown preview-based names may be read once,
 then remembered between launches. Prices and completion state are not persisted.
-Talents and Meteorite Research read the live tree directly and open only eligible priority previews. Talents follow a staged plan first (F1 > Talents > Guide plan); clear it to use only the priority list.
+Talents and Meteorite Research read the live tree directly and open only eligible priority previews. Talents: on Recommended the bot follows a proven talent guide; tap talents to make your own list and only those are bought, in order, each to max. Point Limits (optional): Leadership:10, Battle cry:5; 0 = never buy.
 Meteorite Research's "Meteorites To Keep" is the minimum left after each purchase, not a target to
 reach before spending. It buys at x1 using the game's actual balance and cost, rechecks the latest
 reserve before each purchase, and waits for both the level and exact debit before buying again.
@@ -112,6 +118,8 @@ enchant may still finish. Each request stops after 40 enchants or an uncertain r
 crystals, unlocks tiers or spends other currencies. Void Crystals improve heroes, not war machines.
 Crystal and shard spending now use the correct unlocked hero's button, fixing the black screen and
 locked-hero selections. They wait for the hero to load and stop if the selection cannot be confirmed.
+Christmas look for this release: the F1 and F2 windows and the F4 planner are green, red and gold, with
+falling snow and twinkling lights. Nothing about how the bot plays changes.
 
 WAR MACHINE TIPS
 Full guide: https://github.com/zdbrus/zdbrus-bot/blob/v0.7.60/WAR-MACHINES.md

@@ -146,34 +146,52 @@ internal static class UiTheme
     /// </summary>
     public const float StatusMaxHeight = 720f;
 
-    // ---- Paleta ----
+    // ---- Palette ----
+    /// <summary>
+    ///     Christmas look for this release: pine green windows, red accents, gold trim, snowfall and string
+    ///     lights (see <see cref="Festive" />). Set to false to bring back the cyan and orange HUD; every colour
+    ///     below keeps both values so nothing else has to change.
+    /// </summary>
+    public const bool Christmas = true;
+
     public static readonly Color Blocker = new(0f, 0f, 0f, 0.68f);
-    public static readonly Color Window = new(0.051f, 0.082f, 0.098f, 0.985f);
-    public static readonly Color Header = new(0.035f, 0.059f, 0.071f, 1f);
-    public static readonly Color SectionHeader = new(0.082f, 0.133f, 0.165f, 1f);
-    public static readonly Color Detail = new(0.031f, 0.055f, 0.067f, 1f);
+    public static readonly Color Window = Christmas ? new(0.043f, 0.110f, 0.075f, 0.985f) : new(0.051f, 0.082f, 0.098f, 0.985f);
+    public static readonly Color Header = Christmas ? new(0.031f, 0.078f, 0.055f, 1f) : new(0.035f, 0.059f, 0.071f, 1f);
+    public static readonly Color SectionHeader = Christmas ? new(0.082f, 0.192f, 0.125f, 1f) : new(0.082f, 0.133f, 0.165f, 1f);
+    public static readonly Color Detail = Christmas ? new(0.027f, 0.071f, 0.047f, 1f) : new(0.031f, 0.055f, 0.067f, 1f);
 
     /// <summary>Border of the description box. It is what separates the box from the rest of the window.</summary>
-    public static readonly Color DetailEdge = new(0.271f, 0.827f, 0.902f, 0.45f);
-    public static readonly Color Row = new(0.271f, 0.827f, 0.902f, 0.045f);
-    public static readonly Color RowHighlight = new(0.271f, 0.827f, 0.902f, 0.13f);
-    public static readonly Color RowPressed = new(0.271f, 0.827f, 0.902f, 0.22f);
-    public static readonly Color Text = new(0.886f, 0.929f, 0.941f, 1f);
-    public static readonly Color TextMuted = new(0.525f, 0.627f, 0.659f, 1f);
-    public static readonly Color Accent = new(1f, 0.541f, 0.239f, 1f);
-    public static readonly Color Danger = new(0.898f, 0.298f, 0.278f, 1f);
+    public static readonly Color DetailEdge = Christmas ? new(0.957f, 0.773f, 0.302f, 0.45f) : new(0.271f, 0.827f, 0.902f, 0.45f);
+    public static readonly Color Row = Christmas ? new(1f, 1f, 1f, 0.045f) : new(0.271f, 0.827f, 0.902f, 0.045f);
+    public static readonly Color RowHighlight = Christmas ? new(1f, 1f, 1f, 0.11f) : new(0.271f, 0.827f, 0.902f, 0.13f);
+    public static readonly Color RowPressed = Christmas ? new(1f, 1f, 1f, 0.19f) : new(0.271f, 0.827f, 0.902f, 0.22f);
+    public static readonly Color Text = Christmas ? new(0.949f, 0.969f, 0.957f, 1f) : new(0.886f, 0.929f, 0.941f, 1f);
+    public static readonly Color TextMuted = Christmas ? new(0.612f, 0.718f, 0.659f, 1f) : new(0.525f, 0.627f, 0.659f, 1f);
+    public static readonly Color Accent = Christmas ? new(0.953f, 0.302f, 0.302f, 1f) : new(1f, 0.541f, 0.239f, 1f);
+    public static readonly Color Danger = Christmas ? new(0.776f, 0.149f, 0.180f, 1f) : new(0.898f, 0.298f, 0.278f, 1f);
 
     /// <summary>Green of the indicators that are on. The off red is Danger.</summary>
-    public static readonly Color StateOn = new(0.271f, 0.827f, 0.902f, 1f);
-    public static readonly Color Button = new(0.106f, 0.169f, 0.200f, 1f);
+    public static readonly Color StateOn = Christmas ? new(0.369f, 0.820f, 0.459f, 1f) : new(0.271f, 0.827f, 0.902f, 1f);
+    public static readonly Color Button = Christmas ? new(0.098f, 0.212f, 0.145f, 1f) : new(0.106f, 0.169f, 0.200f, 1f);
     public static readonly Color Transparent = new(0f, 0f, 0f, 0f);
 
     // ---- HUD extras (tabs, glow lines, corner brackets) ----
-    public static readonly Color Cyan = new(0.271f, 0.827f, 0.902f, 1f);
-    public static readonly Color CyanGlow = new(0.271f, 0.827f, 0.902f, 0.18f);
-    public static readonly Color TabIdle = new(0.067f, 0.110f, 0.133f, 1f);
-    public static readonly Color TabActive = new(0.110f, 0.235f, 0.275f, 1f);
-    public static readonly Color OrangeGlow = new(1f, 0.541f, 0.239f, 0.18f);
+    // "Cyan" and "Orange" name the roles of the default HUD; in the Christmas palette they are gold and red.
+    public static readonly Color Cyan = Christmas ? new(0.957f, 0.773f, 0.302f, 1f) : new(0.271f, 0.827f, 0.902f, 1f);
+    public static readonly Color CyanGlow = Christmas ? new(0.957f, 0.773f, 0.302f, 0.18f) : new(0.271f, 0.827f, 0.902f, 0.18f);
+    public static readonly Color TabIdle = Christmas ? new(0.059f, 0.137f, 0.090f, 1f) : new(0.067f, 0.110f, 0.133f, 1f);
+    public static readonly Color TabActive = Christmas ? new(0.118f, 0.290f, 0.184f, 1f) : new(0.110f, 0.235f, 0.275f, 1f);
+    public static readonly Color OrangeGlow = Christmas ? new(0.953f, 0.302f, 0.302f, 0.2f) : new(1f, 0.541f, 0.239f, 0.18f);
+
+    // ---- Christmas extras (Festive) ----
+    public static readonly Color Snow = new(1f, 1f, 1f, 1f);
+    public static readonly Color[] LightBulbs =
+    {
+        new(0.937f, 0.267f, 0.267f, 1f), // red
+        new(0.976f, 0.800f, 0.290f, 1f), // gold
+        new(0.400f, 0.851f, 0.471f, 1f), // green
+        new(0.494f, 0.722f, 0.988f, 1f) // blue
+    };
     public const float TabBarHeight = 46f;
     public const float TabGap = 6f;
     public const float TabFontSize = 19f;

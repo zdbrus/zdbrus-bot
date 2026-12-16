@@ -111,21 +111,32 @@ public class TemplePrestigeTask : BotTask
         NextRunTime = next;
     }
 
-    private bool TryGetStall(out int stage, out double stalled)
+    private bool TryGetStall(out int stage, out double stalled) => TryGetStall(out stage, out stalled, out _);
+
+    private static string StageText(int stage, int highest) => highest > stage ? $"{stage} (highest {highest})" : $"{stage}";
+
+    /// <summary>
+    ///     Reads the current stage, and the run's highest stage that the stall timer and boss tries follow. A Boss
+    ///     Retry fallback lowers the current stage only; it used to count as a new run and reset both (issue #23).
+    /// </summary>
+    private bool TryGetStall(out int stage, out double stalled, out int highest)
     {
         stalled = 0;
+        highest = 0;
         if (!PlayerStats.TryGetCurrentStage(out stage)) return false;
+        var highestKnown = PlayerStats.TryGetMaxStage(out var max) && max > 0;
+        highest = BossAttemptPolicy.RunStage(stage, highestKnown ? max : 0);
         var now = DateTime.Now;
         DateTime.TryParse(_bestAt.Value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at);
-        var newRun = _bestStage.Value > 0 && stage < _bestStage.Value;
+        var newRun = BossAttemptPolicy.IsNewRun(_bestStage.Value, highest, highestKnown);
         if (newRun)
         {
             ResetSamples();
             BossAttemptTracker.Reset();
         }
-        if (stage > _bestStage.Value || newRun || at == default || at > now)
+        if (highest > _bestStage.Value || newRun || at == default || at > now)
         {
-            _bestStage.Value = stage;
+            _bestStage.Value = highest;
             _bestAt.Value = now.ToString("o");
             MelonPreferences.Save();
             return true;
@@ -163,10 +174,10 @@ public class TemplePrestigeTask : BotTask
         if (_stallMinutes.Value is < 30 or > 60 || _bossAttempts.Value is < 2 or > 5 ||
             _minGain.Value < 0 || _minHours.Value < 0 || _efficiency.Value < 0)
             return false;
-        if (!TryGetStall(out var stage, out var stalled)) return false;
+        if (!TryGetStall(out var stage, out var stalled, out var highest)) return false;
 
         var isStalled = stalled >= _stallMinutes.Value / 60d;
-        var bossAttempts = BossAttemptTracker.CountAtStage(stage);
+        var bossAttempts = BossAttemptTracker.CountAtStage(highest);
         var hasSampleTime = DateTime.TryParse(_lastGainAt.Value, CultureInfo.InvariantCulture,
             DateTimeStyles.RoundtripKind, out var sampledAt);
         var sampleDue = _efficiency.Value > 0 && (!hasSampleTime || sampledAt > DateTime.Now ||
@@ -175,7 +186,7 @@ public class TemplePrestigeTask : BotTask
 
         BubbleQuietUntil = DateTime.Now.AddMinutes(15);
         NextRunTime = NextQuickCheck(stalled, hasSampleTime ? sampledAt : (DateTime?)null);
-        var reading = $"Stage {stage} | {stalled:0.0}h without a new best | boss tries {bossAttempts}/{_bossAttempts.Value}";
+        var reading = $"Stage {StageText(stage, highest)} | {stalled:0.0}h without a new best | boss tries {bossAttempts}/{_bossAttempts.Value}";
         Report("Waiting for progress or the next growth sample.", reading);
         return true;
     }
@@ -216,7 +227,7 @@ public class TemplePrestigeTask : BotTask
         if (_efficiency.Value == 0 && (_lastGain.Value >= 0 || _slowStreak != 0))
             InvalidateRate();
 
-        if (!TryGetStall(out var stage, out var stalled))
+        if (!TryGetStall(out var stage, out var stalled, out var highest))
         {
             InvalidateRate();
             NextRunTime = DateTime.Now.AddMinutes(5);
@@ -226,13 +237,13 @@ public class TemplePrestigeTask : BotTask
         }
 
         var isStalled = stalled >= _stallMinutes.Value / 60d;
-        var bossAttempts = BossAttemptTracker.CountAtStage(stage);
+        var bossAttempts = BossAttemptTracker.CountAtStage(highest);
         var bossRetriesReached = bossAttempts >= _bossAttempts.Value;
         var hasSampleTime = DateTime.TryParse(_lastGainAt.Value, CultureInfo.InvariantCulture,
             DateTimeStyles.RoundtripKind, out var sampledAt);
         var sampleDue = _efficiency.Value > 0 && (!hasSampleTime || sampledAt > DateTime.Now ||
                         DateTime.Now - sampledAt >= TimeSpan.FromHours(1));
-        var stageReading = $"Stage {stage} | {stalled:0.0}h without a new best | boss tries {bossAttempts}/{_bossAttempts.Value}";
+        var stageReading = $"Stage {StageText(stage, highest)} | {stalled:0.0}h without a new best | boss tries {bossAttempts}/{_bossAttempts.Value}";
         if (!isStalled && !sampleDue && !bossRetriesReached)
         {
             NextRunTime = NextQuickCheck(stalled, hasSampleTime ? sampledAt : (DateTime?)null);
@@ -272,7 +283,7 @@ public class TemplePrestigeTask : BotTask
         if (PrestigePolicy.RunAgeDiscontinuous(_lastRunHours.Value, played, previousRunAt, observedAt))
         {
             ResetSamples();
-            _bestStage.Value = stage;
+            _bestStage.Value = highest;
             _bestAt.Value = DateTime.Now.ToString("o");
             stalled = 0;
             isStalled = false;

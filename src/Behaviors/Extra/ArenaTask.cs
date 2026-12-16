@@ -136,10 +136,17 @@ public class ArenaTask : BotTask
             want = before;
             swap = false;
         }
+        // Issue #23: the token count is in the game's own data, so no screen has to be opened just to read it.
+        var arenaMech = Il2Cpp.GameInitialize.MenuLoader?.ArenaOfKingsMech;
+        if (swap && arenaMech != null && arenaMech.battleTokensCurrent <= 0)
+        {
+            Logger.Debug("[Arena] No battle tokens (read from the game's data); squad left alone.");
+            yield break;
+        }
         if (swap)
         {
             yield return OpenArena();
-            if (!Ui.Visible(Arena) || !ArenaPowerPolicy.TryParseTokens(Ui.Text(Tokens), out var tokens))
+            if (!Ui.Visible(Arena) || !TryTokens(out var tokens))
             {
                 Retry("The Arena or battle-token count could not be read; squad left alone.");
                 if (Ui.Visible(Menu)) yield return Ui.Click(Menu + "/closeButton");
@@ -227,6 +234,19 @@ public class ArenaTask : BotTask
             Logger.Warning($"[Arena] Could not verify that your normal squad was restored.");
     }
 
+    /// <summary>Battle tokens from the game's own data; the number on the Arena screen only if that is missing.</summary>
+    private static bool TryTokens(out int tokens)
+    {
+        var mech = Il2Cpp.GameInitialize.MenuLoader?.ArenaOfKingsMech;
+        if (mech != null && mech.battleTokensCurrent >= 0)
+        {
+            tokens = mech.battleTokensCurrent;
+            return true;
+        }
+
+        return ArenaPowerPolicy.TryParseTokens(Ui.Text(Tokens), out tokens);
+    }
+
     private IEnumerator Fight(int expectedSquad, double reserve)
     {
         NextRunTime = _now().AddHours(3);
@@ -242,7 +262,7 @@ public class ArenaTask : BotTask
         }
 
         yield return OpenArena();
-        if (!Ui.Visible(Arena) || !ArenaPowerPolicy.TryParseTokens(Ui.Text(Tokens), out var tokens))
+        if (!Ui.Visible(Arena) || !TryTokens(out var tokens))
         {
             Retry("The Arena or battle-token count could not be read.");
             yield break;

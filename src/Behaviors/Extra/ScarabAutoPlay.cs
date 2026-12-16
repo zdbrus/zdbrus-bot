@@ -14,13 +14,18 @@ internal sealed class ScarabAutoPlay : IDisposable
     private const string Play = H + "/playButton";
     private readonly Func<bool> _enabled;
     private readonly Func<bool> _allowPharaoh;
+    private readonly Func<bool> _vaultReady;
     private NativeAutoPlay _run;
     public bool ResumeSoon { get; private set; }
 
-    public ScarabAutoPlay(Func<bool> enabled, Func<bool> allowPharaoh)
+    /// <summary>A spin brought enough ancient coins to open Pharaoh's Vault, so the spins paused for it.</summary>
+    public bool VaultReady { get; private set; }
+
+    public ScarabAutoPlay(Func<bool> enabled, Func<bool> allowPharaoh, Func<bool> vaultReady = null)
     {
         _enabled = enabled;
         _allowPharaoh = allowPharaoh;
+        _vaultReady = vaultReady;
     }
 
     public void Dispose()
@@ -151,6 +156,14 @@ internal sealed class ScarabAutoPlay : IDisposable
                 if (!settled)
                 {
                     Logger.Warning("[Scarab] The x1 spin did not finish in time; stopping further spins.");
+                    break;
+                }
+
+                // Issue #23: look at the ancient coins after every spin, and open the vault as soon as it can be.
+                if (_vaultReady != null && _vaultReady())
+                {
+                    Logger.Info("[Scarab] Enough ancient coins for Pharaoh's Vault; opening it before the next spin.");
+                    VaultReady = true;
                     break;
                 }
             }

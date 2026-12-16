@@ -21,8 +21,13 @@ public static class UserActivity
             var pointer = Input.mousePosition;
             var moved = (pointer - _lastPointer).sqrMagnitude > 4f;
             _lastPointer = pointer;
-            if (Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2) ||
-                Input.mouseScrollDelta.sqrMagnitude > 0f || Input.touchCount > 0 || PlayerKeyDown() || moved)
+            // Unity still sees the cursor (and sometimes keys) while another window has focus, so playing a
+            // different game would hold every task forever (issue #23). Only input in a focused Firestone counts.
+            if (!Application.isFocused) return;
+            var inputSeen = Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2) ||
+                            Input.mouseScrollDelta.sqrMagnitude > 0f || Input.touchCount > 0 || PlayerKeyDown() ||
+                            moved;
+            if (UserActivityPolicy.CountsAsPlayerInput(true, inputSeen))
                 _lastInputAt = Time.unscaledTime;
         }
         catch

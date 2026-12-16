@@ -99,6 +99,7 @@ public static class BotStatusScreen
         // The scale is derived from screen height: the CanvasScaler rescales on its own when the
         // resolution changes.
         if (_window != null && _window.IsAlive && _builtForHeight != Screen.height) ApplyScale();
+        _window?.Tick();
 
         if (Time.unscaledTime - _lastRefresh < RefreshInterval) return;
 

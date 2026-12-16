@@ -18,6 +18,7 @@
     <Compile Include="..\..\src\Core\BossAttemptTracker.cs" Link="BossAttemptTracker.cs" />
     <Compile Include="..\..\src\Core\ScarabSpinPolicy.cs" Link="ScarabSpinPolicy.cs" />
     <Compile Include="..\..\src\Core\ScarabVaultPolicy.cs" Link="ScarabVaultPolicy.cs" />
+    <Compile Include="..\..\src\Core\Bag.cs" Link="Bag.cs" />
     <Compile Include="..\..\src\Core\PriorityTier.cs" Link="PriorityTier.cs" />
     <Compile Include="..\..\src\Core\BattlePassPolicy.cs" Link="BattlePassPolicy.cs" />
     <Compile Include="..\..\src\Core\LiberationDifficultyPolicy.cs" Link="LiberationDifficultyPolicy.cs" />
@@ -42,6 +43,7 @@
     <Compile Include="..\..\src\Core\RecommendedOrders.cs" Link="RecommendedOrders.cs" />
     <Compile Include="..\..\src\Core\TokenNeed.cs" Link="TokenNeed.cs" />
     <Compile Include="..\..\src\Core\TalentPlan.cs" Link="TalentPlan.cs" />
+    <Compile Include="..\..\src\Core\ResearchPlan.cs" Link="ResearchPlan.cs" />
     <Compile Include="..\..\src\Core\ChestKeep.cs" Link="ChestKeep.cs" />
     <Compile Include="..\..\src\Planner\VoidCrystalSpender.cs" Link="VoidCrystalSpender.cs" />
     <Compile Include="..\..\src\Planner\HeroSelection.cs" Link="HeroSelection.cs" />

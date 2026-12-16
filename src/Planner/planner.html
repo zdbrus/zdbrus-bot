@@ -319,7 +319,41 @@ table.ledger.adv{min-width:700px}
   .trow{min-height:0;position:relative;padding-left:38px} .trow .tl{display:grid;position:absolute;left:8px;top:8px;width:22px;height:31px;font-size:17px}}
 @media (max-width:460px){.bays{grid-template-columns:minmax(0,1fr)}.strip{grid-template-columns:minmax(0,1fr)}.jw{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px;}.jw .jt{grid-column:1/-1}.jw .eff{grid-column:1/-1;text-align:left}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---- Christmas theme (this release). Delete this block and the .snow/.lights elements to bring back the HUD. ----
+   Pine green plates, red controls, gold trim. Stat colours (damage, health, armor, ok, warn) keep their meaning. */
+:root{
+  --ground:#07130d; --plate:#0d1d14; --plate-2:#13281b; --seam:#1d3a28; --seam-hi:#2b5239;
+  --ink:#eef6f1; --ink-dim:#9cb8a8; --ink-faint:#64806f;
+  --brass:#f04d4d; --brass-hi:#ff7a6e; --brass-ink:#1f0505;
+  --cyan:#f4c54d; --cyan-dim:#7a6224;
+  --glow-o:0 0 12px rgba(240,77,77,.45); --glow-c:0 0 12px rgba(244,197,77,.4);
+}
+body{background:radial-gradient(1200px 600px at 70% -10%,rgba(244,197,77,.07),transparent 60%),radial-gradient(900px 500px at 0% 100%,rgba(240,77,77,.06),transparent 60%),var(--ground);background-attachment:fixed}
+.top{background:linear-gradient(180deg,rgba(7,19,13,.96),rgba(7,19,13,.84))!important}
+.bay[aria-current="true"]{box-shadow:inset 0 0 0 1px var(--brass),0 0 24px rgba(240,77,77,.2),0 10px 30px rgba(0,0,0,.35)}
+.brand h1::after{content:" \2744";color:var(--ink-dim);font-weight:500}
+/* falling snow: two layers of dots at different sizes and speeds, behind the scanlines, never in the way of clicks */
+.snow{position:fixed;inset:0;pointer-events:none;z-index:29;overflow:hidden}
+.snow::before,.snow::after{content:"";position:absolute;inset:-400px 0 0;
+  background-image:radial-gradient(2px 2px at 20px 30px,#fff 50%,transparent 51%),radial-gradient(2px 2px at 140px 90px,#fff 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 260px 200px,#fff 50%,transparent 51%),radial-gradient(2px 2px at 330px 40px,#fff 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 90px 310px,#fff 50%,transparent 51%),radial-gradient(2px 2px at 200px 360px,#fff 50%,transparent 51%);
+  background-size:400px 400px;opacity:.5;animation:snowfall 22s linear infinite}
+.snow::after{background-size:260px 260px;opacity:.7;filter:blur(.4px);transform:scale(1.6);transform-origin:top;animation-duration:15s}
+@keyframes snowfall{to{transform:translateY(400px)}}
+.snow::after{animation-name:snowfall-near}
+@keyframes snowfall-near{from{transform:scale(1.6) translateY(0)}to{transform:scale(1.6) translateY(260px)}}
+/* string lights along the bottom of the top bar */
+.lights{position:absolute;left:0;right:0;bottom:-1px;height:12px;pointer-events:none}
+.lights::before,.lights::after{content:"";position:absolute;inset:0;background-repeat:repeat-x;background-size:96px 12px}
+.lights::before{background-image:radial-gradient(4px 4px at 12px 6px,#ef4444 90%,transparent),radial-gradient(4px 4px at 60px 8px,#66d978 90%,transparent);
+  filter:drop-shadow(0 0 3px rgba(239,68,68,.7));animation:twinkle 1.8s ease-in-out infinite alternate}
+.lights::after{background-image:radial-gradient(4px 4px at 36px 8px,#f9cc4a 90%,transparent),radial-gradient(4px 4px at 84px 6px,#7eb8fc 90%,transparent);
+  filter:drop-shadow(0 0 3px rgba(249,204,74,.7));animation:twinkle 1.8s ease-in-out .9s infinite alternate}
+@keyframes twinkle{from{opacity:1}to{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.snow::before,.snow::after,.lights::before,.lights::after{animation:none!important}}
 </style>
+<div class="snow" aria-hidden="true"></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -333,6 +367,7 @@ table.ledger.adv{min-width:700px}
 </svg>
 
 <header class="top">
+  <div class="lights" aria-hidden="true"></div>
   <div class="top-in">
     <div class="brand">
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="9" fill="none" stroke="var(--brass)" stroke-width="2.5" stroke-dasharray="4 2.6"/><circle cx="13" cy="13" r="3.5" fill="var(--brass)"/></svg>

@@ -114,8 +114,125 @@ public class FirestoneResearchTask : BotTask
         result(attempt);
     }
 
+    private string _planDoneLogged;
+
+    /// <summary>
+    ///     Follows the Research Plan box: the first step, top to bottom, whose spot is below its level and can be
+    ///     started takes the empty slot. Spots that are locked, maxed, already running or at their level are
+    ///     skipped; a slot still free afterwards goes to the ticked Research Priority items (issue #23).
+    /// </summary>
+    private IEnumerator RunPlan(Action<bool> blocked)
+    {
+        var steps = ResearchPlan.Parse(_researchPlan.Value, out var bad);
+        if (bad.Count > 0)
+            Logger.Warning($"[Firestone Research] Research Plan: ignored '{string.Join("', '", bad)}'. Write numbers " +
+                           "like 8:5, 9:5, 15 (spot:level, or just the spot to max it).");
+        var node = new Node();
+        var bySpot = node.NodesOnScreenByColumn();
+        if (bySpot == null)
+        {
+            Logger.Warning("[Firestone Research] Research Plan: the tree's layout could not be read, so no research " +
+                           "was started (the plan never guesses which spot a number means).");
+            blocked(true);
+            yield break;
+        }
+
+        while (ResearchPanel.HasEmptySlot)
+        {
+            var started = false;
+            foreach (var step in steps)
+            {
+                if (step.Spot > bySpot.Length) continue;
+                if (Preview.IsVisible)
+                {
+                    var closed = false;
+                    yield return Preview.Close(value => closed = value);
+                    if (!closed)
+                    {
+                        blocked(true);
+                        yield break;
+                    }
+                }
+
+                var selection = ResearchSelectionResult.Failed;
+                yield return node.SelectSpot(bySpot, step.Spot, value => selection = value);
+                if (selection == ResearchSelectionResult.Unavailable) continue;
+                if (selection == ResearchSelectionResult.Failed)
+                {
+                    blocked(true);
+                    yield break;
+                }
+
+                var name = Preview.Name;
+                var attempt = Attempt.Unavailable;
+                if (!Preview.TryReadLevel(out var level, out var max))
+                {
+                    Logger.Warning($"[Firestone Research] Research Plan spot {step.Spot} ({name}): level unreadable; " +
+                                   "skipped.");
+                }
+                else if (level >= ResearchPlan.Goal(step, max))
+                {
+                    Logger.Debug($"[Firestone Research] Plan step {ResearchPlan.Describe(step)} ({name}) is done at " +
+                                 $"level {level}/{max}.");
+                }
+                else if (Preview.IsUnlocked && !Preview.IsMaxed)
+                {
+                    var ok = false;
+                    yield return Preview.Start(value => ok = value);
+                    attempt = ok ? Attempt.Started : Attempt.Blocked;
+                    if (ok)
+                        Logger.Info($"[Firestone Research] Plan step {ResearchPlan.Describe(step)}: started {name} " +
+                                    $"(level {level}/{max}).");
+                }
+
+                if (Preview.IsVisible)
+                {
+                    var closed = false;
+                    yield return Preview.Close(value => closed = value);
+                    if (!closed) attempt = Attempt.Blocked;
+                }
+                if (attempt == Attempt.Blocked)
+                {
+                    blocked(true);
+                    yield break;
+                }
+                if (attempt != Attempt.Started) continue;
+                started = true;
+                break;
+            }
+
+            if (started) continue;
+            // Logged once per plan, so an idle slot is never a mystery.
+            if (_planDoneLogged != _researchPlan.Value)
+            {
+                _planDoneLogged = _researchPlan.Value;
+                Logger.Info("[Firestone Research] Research Plan: no step can start now (each is at its level, locked " +
+                            "or already running). A free slot goes to your ticked Research Priority items.");
+            }
+            break;
+        }
+        blocked(false);
+    }
+
+    /// <summary>
+    ///     Free slots go to the Research Plan first, then to the ticked Research Priority items (issue #23: with
+    ///     the plan's only step already running, the second slot stayed empty). With a plan, research that is in
+    ///     neither is never started.
+    /// </summary>
     private IEnumerator RunSelection(Action<bool> blocked)
     {
+        var hasPlan = !string.IsNullOrWhiteSpace(_researchPlan?.Value);
+        if (hasPlan)
+        {
+            var planBlocked = false;
+            yield return RunPlan(value => planBlocked = value);
+            if (planBlocked || !ResearchPanel.HasEmptySlot)
+            {
+                blocked(planBlocked);
+                yield break;
+            }
+        }
+
         var priority = GetResearchPriority();
         var node = new Node();
 
@@ -144,6 +261,7 @@ public class FirestoneResearchTask : BotTask
                     }
 
             if (started || !ResearchPanel.HasEmptySlot) continue;
+            if (hasPlan) break;
             var fallback = Attempt.Unavailable;
             yield return SelectWithPreview(node, null, value => fallback = value);
             if (fallback == Attempt.Blocked)
@@ -182,7 +300,14 @@ public class FirestoneResearchTask : BotTask
             $"\nDefault: guide order (Firestone Finder, Raining gold, attributes first). Empty = bot selects any available talent."
         );
         RecommendedOrders.Adopt(category, _researchPriority);
+        _researchPlan = category.CreateEntry("research_plan", "", "Research Plan",
+            "Optional. Spot numbers of the tree on screen, counted column by column from the left, top to bottom " +
+            "in each column (the numbers show on the tree in game). 8:5 = research spot 8 up to level 5; 16 = max " +
+            "spot 16. Example: 1:5, 2:5, 3:5, 4, 1. Free slots go to the plan first, then to the ticked Research " +
+            "Priority items; nothing else is started. Empty = Research Priority only.");
     }
+
+    private MelonPreferences_Entry<string> _researchPlan;
 
     private string[] GetResearchPriority()
     {
