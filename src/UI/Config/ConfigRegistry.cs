@@ -645,7 +645,7 @@ internal static class ConfigRegistry
             "Level-locked upgrades wait until you can unlock them.",
 
         ["exotic_merchant/best_chest_only"] =
-            "On: buy only the best gear chest and save emblems for it.\n" +
+            "On: buy only the best gear, jewel and celestial chest and save emblems for it.\n" +
             "Off: buy the best chest first, then cheaper ones with what is left. Default: off.",
 
         ["war_machine_upgrade/war_machine"] =

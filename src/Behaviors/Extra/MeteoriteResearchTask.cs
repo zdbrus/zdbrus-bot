@@ -40,6 +40,27 @@ public class MeteoriteResearchTask : BotTask
 
     private MelonPreferences_Entry<string> _plan;
     private string _planDoneLogged;
+    // Issue #23: "still opens Library with not enough meteorite". The meteorites the held research needs (its price
+    // plus the reserve), kept while the plan, priority and reserve are unchanged.
+    private readonly CurrencyWait _meteoritesNeeded = new();
+    private string Signature => $"{_keep.Value}|{_priority.Value}|{_plan.Value}";
+
+    /// <summary>
+    ///     The meteorite balance is in the game's own data. While it is still below what the held research needs, the
+    ///     Library is not opened. Anything unknown or unreadable opens it as before.
+    /// </summary>
+    internal override bool SkipWithoutScreen()
+    {
+        if (Ui.Visible(Library)) return false;
+        var balance = Balance();
+        if (!_meteoritesNeeded.StillShort(balance, Signature)) return false;
+
+        NextRunTime = DateTime.Now.AddMinutes(30);
+        BubbleQuietUntil = NextRunTime;
+        Logger.Debug($"[Meteorite Research] Not opened: {balance} meteorites of {_meteoritesNeeded.Need} needed " +
+                     $"(reserve {_keep.Value}). Next check {NextRunTime:HH:mm}.");
+        return true;
+    }
 
     /// <summary>A Meteorite tree's research nodes, in the game's list order. Shared with the on-screen numbers.</summary>
     internal static List<Transform> TreeNodes(Transform tree)
@@ -129,6 +150,7 @@ public class MeteoriteResearchTask : BotTask
         if (!Ui.Visible(Research)) yield break;
 
         var balance = Balance();
+        _meteoritesNeeded.Clear();
         if (!double.IsFinite(balance) || balance < 0 || _keep.Value < 0)
         {
             Logger.Warning("[Meteorite Research] Balance or reserve unreadable; no meteorites spent.");
@@ -137,6 +159,7 @@ public class MeteoriteResearchTask : BotTask
         }
         if (balance <= _keep.Value)
         {
+            _meteoritesNeeded.Set(_keep.Value + 1, Signature);
             Logger.Info($"[Meteorite Research] Keeping {balance} meteorites; reserve is {_keep.Value}.");
             yield return Ui.Click(Library + "/closeButton");
             yield break;
@@ -252,6 +275,7 @@ public class MeteoriteResearchTask : BotTask
             if (perLevelCost && double.IsFinite(preCost) && preCost > 0 && double.IsFinite(preBalance) && preBalance >= 0 &&
                 _keep.Value >= 0 && !PurchaseObservation.CanAffordWithReserve(preBalance, preCost, _keep.Value))
             {
+                _meteoritesNeeded.Set(preCost + _keep.Value, Signature);
                 Logger.Info($"[Meteorite Research] Keeping reserve: have {preBalance}, cost {preCost}, keep {_keep.Value}.");
                 yield break;
             }
@@ -284,6 +308,7 @@ public class MeteoriteResearchTask : BotTask
             }
             if (!PurchaseObservation.CanAffordWithReserve(before, cost, _keep.Value))
             {
+                _meteoritesNeeded.Set(cost + _keep.Value, Signature);
                 Logger.Info($"[Meteorite Research] Keeping reserve: have {before}, cost {cost}, keep {_keep.Value}.");
                 yield break;
             }

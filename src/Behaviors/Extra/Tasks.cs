@@ -93,6 +93,8 @@ public class TavernTask : BotTask
     private const string AutoPick = Tavern + "/bottomRightUI/autoPickToggle";
     private MelonPreferences_Entry<bool> _buyTokens;
     private MelonPreferences_Entry<bool> _playCards;
+    // The beer price of one game token, read in the market. Until it is read once, the Tavern is opened as before.
+    private readonly CurrencyWait _beerForToken = new();
 
     protected override void OnConfigure(MelonPreferences_Category c)
     {
@@ -100,6 +102,29 @@ public class TavernTask : BotTask
             "Trades beer for game tokens in the tavern market (never gems).");
         _playCards = c.CreateEntry("play_cards", true, "Play Cards",
             "Plays the tavern cards with your tokens, using the game's auto pick.");
+    }
+
+    /// <summary>
+    ///     Issue #23: "it still opens tavern with not enough beer". Beer and game tokens are in the game's own data, so
+    ///     with no token to play and less beer than one token costs, the visit is settled here without opening it.
+    ///     The price is the one last read in the market; until then, and whenever anything is unreadable, it opens.
+    /// </summary>
+    internal override bool SkipWithoutScreen()
+    {
+        if (Ui.Visible(Tavern) || Ui.Visible(Market)) return false;
+        if (!_buyTokens.Value && !_playCards.Value) return false;
+
+        var beer = Firebot.Utilities.GameCurrencies.Balance(CurrencyCode.Beer);
+        var tokens = Firebot.Utilities.GameCurrencies.Balance(CurrencyCode.GameToken);
+        if (!double.IsFinite(beer) || !double.IsFinite(tokens)) return false;
+        if (_playCards.Value && tokens >= 1) return false;
+        if (_buyTokens.Value && !_beerForToken.StillShort(beer, "beer")) return false;
+
+        NextRunTime = DateTime.Now.AddMinutes(30);
+        BubbleQuietUntil = NextRunTime;
+        Logger.Debug($"[Tavern] Not opened: {tokens} game tokens, beer {beer} of {_beerForToken.Need} for a token. " +
+                     $"Next check {NextRunTime:HH:mm}.");
+        return true;
     }
 
     public override IEnumerator Execute()
@@ -131,6 +156,7 @@ public class TavernTask : BotTask
                     Logger.Warning($"[Tavern] Beer trade skipped: beer {beer}, price {cost} could not both be read.");
                     break;
                 }
+                _beerForToken.Set(cost, "beer");
                 if (beer < cost)
                 {
                     if (boughtAny == 0) Logger.Info($"[Tavern] Not enough beer for a token: {beer} of {cost}.");
@@ -218,6 +244,22 @@ public class ExoticMerchantTask : BotTask
     private MelonPreferences_Entry<bool> _bestChestOnly;
     private MelonPreferences_Entry<string> _priority;
 
+    // Issue #23: "still goes into merchant with nothing to sell and not enough exotic coins to buy anything". What
+    // each part found it needs is kept, so the next visit waits until one of them can actually do something.
+    private readonly CurrencyWait _coinsForUpgrade = new();
+    private readonly Dictionary<CurrencyCode, CurrencyWait> _emblemsForChest = new()
+    {
+        [CurrencyCode.EmblemOfCourage] = new CurrencyWait(),
+        [CurrencyCode.EmblemOfValor] = new CurrencyWait(),
+        [CurrencyCode.EmblemOfBrotherhood] = new CurrencyWait()
+    };
+    private readonly HashSet<CurrencyCode> _lockedChests = new();
+    private DateTime _soldNothingAt = DateTime.MinValue;
+    private DateTime _lastVisit = DateTime.MinValue;
+    private static readonly TimeSpan SellRecheck = TimeSpan.FromHours(6);
+    private static readonly TimeSpan LongestWait = TimeSpan.FromHours(8);
+    private string ChestSignature => _bestChestOnly.Value ? "best" : "all";
+
     protected override void OnConfigure(MelonPreferences_Category c)
     {
         _sellMode = c.CreateEntry("sell_mode", 2, "Sell Items",
@@ -228,14 +270,56 @@ public class ExoticMerchantTask : BotTask
             "Priority", "Exotic upgrades to fill in order. Level-locked upgrades are skipped until unlocked.");
         RecommendedOrders.Adopt(c, _priority);
         _buyChests = c.CreateEntry("buy_emblem_chests", true, "Buy Emblem Chests",
-            "Spends emblems on gear chests, best chest first.");
+            "Spends emblems on chests, best chest first: gear chests with Emblems of Courage, jewel chests with " +
+            "Emblems of Valor and celestial chests with Emblems of Brotherhood.");
         _bestChestOnly = c.CreateEntry("best_chest_only", false, "Best Chest Only",
-            "Buy only the best gear chest and save emblems for it, instead of spending what is left on cheaper chests.");
+            "Buy only the best chest of each kind and save emblems for it, instead of spending what is left on cheaper chests.");
+    }
+
+    /// <summary>
+    ///     Exotic coins and all three emblems are in the game's own data. The merchant is opened only when one part has
+    ///     something to do: selling (rechecked every 6 hours after a visit that found nothing to sell), an upgrade the
+    ///     coins now cover, or a chest the emblems now cover. Anything unknown or unreadable opens it, and it is never
+    ///     left closed for more than 8 hours.
+    /// </summary>
+    internal override bool SkipWithoutScreen()
+    {
+        if (Ui.Visible(M) || DateTime.Now - _lastVisit > LongestWait) return false;
+        if (!_buyUpgrades.Value && !_buyChests.Value && _sellMode.Value <= 0) return false;
+
+        var waiting = new List<string>();
+        if (_sellMode.Value > 0)
+        {
+            if (DateTime.Now - _soldNothingAt > SellRecheck) return false;
+            waiting.Add("nothing to sell last visit");
+        }
+        if (_buyUpgrades.Value)
+        {
+            var coins = Firebot.Utilities.GameCurrencies.Balance(CurrencyCode.ExoticCoin);
+            if (!_coinsForUpgrade.StillShort(coins, _priority.Value)) return false;
+            waiting.Add($"exotic coins {coins} of {_coinsForUpgrade.Need}");
+        }
+        if (_buyChests.Value)
+        {
+            foreach (var (emblem, wait) in _emblemsForChest)
+            {
+                if (_lockedChests.Contains(emblem)) continue;
+                var have = Firebot.Utilities.GameCurrencies.Balance(emblem);
+                if (!wait.StillShort(have, ChestSignature)) return false;
+                waiting.Add($"{emblem} {have} of {wait.Need}");
+            }
+        }
+
+        NextRunTime = DateTime.Now.AddMinutes(30);
+        BubbleQuietUntil = NextRunTime;
+        Logger.Debug($"[Exotic Merchant] Not opened: {string.Join(", ", waiting)}. Next check {NextRunTime:HH:mm}.");
+        return true;
     }
 
     public override IEnumerator Execute()
     {
         NextRunTime = DateTime.Now.AddHours(2);
+        _lastVisit = DateTime.Now;
         yield return Ui.OpenTownBuilding("exoticMerchant");
         if (!Ui.Visible(M))
         {
@@ -269,6 +353,7 @@ public class ExoticMerchantTask : BotTask
                     clicks++;
                 }
             }
+            _soldNothingAt = clicks == 0 ? DateTime.Now : DateTime.MinValue;
         }
 
         if (_buyUpgrades.Value)
@@ -278,43 +363,133 @@ public class ExoticMerchantTask : BotTask
             if (retry) NextRunTime = DateTime.Now.AddMinutes(2);
         }
 
-        if (_buyChests.Value)
-        {
-            yield return Ui.Click(M + "/submenuButtons/emblemMarket", 1.5f);
-            yield return Ui.Click(M + "/bg/emblemMarketSubmenu/categoryButtons/gear", 1.2f);
-            var purchaseStalled = false;
-            // Issue #23: "a request for merchant chests to buy only best chests". The best chest is the last one shown.
-            var best = 3;
-            while (best > 0 && !Ui.Visible(GearGrid + $"/exoticMerchantEmblemGearChest ({best})")) best--;
-            var lowest = _bestChestOnly.Value ? best : 0;
-            for (var i = best; i >= lowest; i--)
-            {
-                var buy = GearGrid + $"/exoticMerchantEmblemGearChest ({i})/purchaseButton";
-                for (var n = 0; n < 5 && Ui.Clickable(buy); n++)
-                {
-                    var rewardWasVisible = Ui.Visible(P.RewardsClose);
-                    var purchased = false;
-                    yield return Ui.ClickUntil(Ui.Find(buy),
-                        () => !Ui.Clickable(buy) || (!rewardWasVisible && Ui.Visible(P.RewardsClose)),
-                        value => purchased = value, "emblem gear chest", 1.5f);
-                    if (!purchased)
-                    {
-                        Logger.Warning("[Exotic Merchant] Chest purchase made no visible state change; stopping chest purchases.");
-                        purchaseStalled = true;
-                        break;
-                    }
-                    yield return Ui.CloseRewards();
-                }
-
-                if (purchaseStalled) break;
-            }
-        }
+        if (_buyChests.Value) yield return BuyAllChests();
 
         if (clicks >= 60) NextRunTime = DateTime.Now.AddMinutes(3);
         if (Ui.Visible(P.Menus + "/ExoticMerchant"))
             yield return Ui.Click(P.Menus + "/ExoticMerchant/closeButton");
         if (Ui.Visible(P.Town))
             yield return Ui.Click(P.Town + "/closeButton");
+    }
+
+    private sealed class ChestCategory
+    {
+        public string Label;
+        public CurrencyCode Emblem;
+        public Transform Button;
+        public bool Locked;
+        public Func<List<(Transform buy, Transform cost)>> Chests;
+    }
+
+    private static List<(Transform buy, Transform cost)> Shown<T>(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<T> items,
+        Func<T, Transform> buy, Func<T, Transform> cost) where T : Component
+    {
+        var result = new List<(Transform, Transform)>();
+        if (items == null) return result;
+        foreach (var item in items)
+            if (item != null && item.gameObject.activeInHierarchy) result.Add((buy(item), cost(item)));
+        return result;
+    }
+
+    /// <summary>
+    ///     Gear chests with Emblems of Courage, jewel chests with Emblems of Valor and celestial chests with Emblems of
+    ///     Brotherhood (issue #23: "it only buys the Gear chests"). Best chest first in each; with Best Chest Only, the
+    ///     best chest alone. The cheapest chest still wanted in each category is remembered for the quick check.
+    /// </summary>
+    private IEnumerator BuyAllChests()
+    {
+        yield return Ui.Click(M + "/submenuButtons/emblemMarket", 1.5f);
+        var market = Ui.Find(P.Menus + "/ExoticMerchant")?.GetComponent<ExoticMerchantViewController>()
+            ?.exoticEmblemMarketSubmenuViewController;
+        var categories = new List<ChestCategory>();
+        if (market == null)
+        {
+            Logger.Warning("[Exotic Merchant] The emblem market's data is unavailable; only gear chests are checked.");
+            categories.Add(new ChestCategory
+            {
+                Label = "gear", Emblem = CurrencyCode.EmblemOfCourage,
+                Button = Ui.Find(M + "/bg/emblemMarketSubmenu/categoryButtons/gear"),
+                Chests = () => Enumerable.Range(0, 4)
+                    .Select(i => GearGrid + $"/exoticMerchantEmblemGearChest ({i})")
+                    .Where(Ui.Visible)
+                    .Select(path => (Ui.Find(path + "/purchaseButton"), (Transform)null)).ToList()
+            });
+        }
+        else
+        {
+            categories.Add(new ChestCategory
+            {
+                Label = "gear", Emblem = CurrencyCode.EmblemOfCourage, Button = market.categoryGearButton?.transform,
+                Chests = () => Shown(market.gearChestInteractions, c => c.purchaseButton?.transform,
+                    c => c.purchaseCostText?.transform)
+            });
+            categories.Add(new ChestCategory
+            {
+                Label = "jewel", Emblem = CurrencyCode.EmblemOfValor, Button = market.categoryJewelsButton?.transform,
+                Chests = () => Shown(market.jewelChestInteractions, c => c.purchaseButton?.transform,
+                    c => c.purchaseCostText?.transform)
+            });
+            categories.Add(new ChestCategory
+            {
+                Label = "celestial", Emblem = CurrencyCode.EmblemOfBrotherhood,
+                Button = market.categoryCelestialsButton?.transform,
+                Locked = market.categoryCelestialsButtonLock != null && market.categoryCelestialsButtonLock.activeInHierarchy,
+                Chests = () => Shown(market.celestialChestInteractions, c => c.purchaseButton?.transform,
+                    c => c.purchaseCostText?.transform)
+            });
+        }
+
+        _lockedChests.Clear();
+        foreach (var category in categories)
+        {
+            // A selected tab may not count as clickable, so only a lock or a hidden button means locked.
+            if (category.Locked || category.Button == null || !category.Button.gameObject.activeInHierarchy)
+            {
+                _lockedChests.Add(category.Emblem);
+                continue;
+            }
+            yield return Ui.Click(category.Button, 1.2f, $"{category.Label} chests");
+
+            var chests = category.Chests();
+            if (chests.Count == 0)
+            {
+                _lockedChests.Add(category.Emblem);
+                continue;
+            }
+            // The best chest is the last one shown (issue #23: "buy only best chests").
+            var lowest = _bestChestOnly.Value ? chests.Count - 1 : 0;
+            var stalled = false;
+            for (var i = chests.Count - 1; i >= lowest && !stalled; i--)
+            {
+                var buy = chests[i].buy;
+                for (var n = 0; n < 5 && Ui.Clickable(buy); n++)
+                {
+                    var rewardWasVisible = Ui.Visible(P.RewardsClose);
+                    var emblemsBefore = Firebot.Utilities.GameCurrencies.Balance(category.Emblem);
+                    var purchased = false;
+                    yield return Ui.ClickUntil(buy,
+                        () => !Ui.Clickable(buy) || (!rewardWasVisible && Ui.Visible(P.RewardsClose)) ||
+                              PurchaseObservation.Decreased(emblemsBefore,
+                                  Firebot.Utilities.GameCurrencies.Balance(category.Emblem)),
+                        value => purchased = value, $"emblem {category.Label} chest", 1.5f);
+                    if (!purchased)
+                    {
+                        Logger.Warning($"[Exotic Merchant] {category.Label} chest purchase made no visible state change; " +
+                                       "stopping chest purchases.");
+                        stalled = true;
+                        break;
+                    }
+                    yield return Ui.CloseRewards();
+                }
+            }
+            if (stalled) yield break;
+
+            // The cheapest chest still wanted: what the emblems must reach before this category is worth a visit.
+            var costs = chests.Skip(lowest).Select(c => Ui.NumberOf(c.cost)).ToList();
+            var wait = _emblemsForChest[category.Emblem];
+            if (costs.Count > 0 && costs.All(c => double.IsFinite(c) && c > 0)) wait.Set(costs.Min(), ChestSignature);
+            else wait.Clear();
+        }
     }
 
     private static List<ExoticUpgradesInteraction> VisibleUpgrades()
@@ -348,6 +523,7 @@ public class ExoticMerchantTask : BotTask
 
         yield return Ui.Click(M + "/submenuButtons/upgrades", 1.5f);
         yield return Ui.WaitFor(Upgrades);
+        _coinsForUpgrade.Clear();
         var order = (_priority.Value ?? "").Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
         var purchases = 0;
         for (var tree = 0; tree < 8; tree++)
@@ -409,6 +585,8 @@ public class ExoticMerchantTask : BotTask
                     if (action != ExoticUpgradeAction.Buy)
                     {
                         if (action == ExoticUpgradeAction.RetrySoon) retrySoon();
+                        else if (double.IsFinite(cost) && cost > 0 && double.IsFinite(balance) && balance < cost)
+                            _coinsForUpgrade.Set(cost, _priority.Value);
                         Logger.Info($"[Exotic Merchant] Holding at {entry.name}: cost {cost}, coins {balance}; lower tiers stay untouched.");
                         yield break;
                     }
@@ -1430,10 +1608,23 @@ public class OracleBlessingsTask : BotTask
     ///     requirement or not clickable. MoreToBuy: the limit was reached and the next level is affordable.
     ///     Hold: the next level is not affordable or a purchase failed. Abort: the screen is not as expected.
     /// </summary>
+    /// <summary>
+    ///     Issue #23: "is it necessary to open every blessing even it is finished already?" The game's own data says
+    ///     whether a blessing is at its max level, so a finished one is passed without opening its preview. Unreadable
+    ///     data means it is opened as before.
+    /// </summary>
+    private static bool BlessingMaxed(Transform tile)
+    {
+        var interaction = tile != null ? tile.GetComponent<OracleBlessingInteraction>() : null;
+        var all = GameInitialize.HandlerLoader?.oracleHandler?.blessings;
+        if (interaction == null || all == null) return false;
+        return all.TryGetValue(interaction.blessingCode, out var blessing) && blessing != null && blessing.IsMaxLevel();
+    }
+
     private IEnumerator BuyOne((Transform tile, string name) blessing, string scope, int limit,
         Action<Outcome, int, int?> done)
     {
-        if (!Ui.Clickable(blessing.tile))
+        if (!Ui.Clickable(blessing.tile) || BlessingMaxed(blessing.tile))
         {
             done(Outcome.Advance, 0, null);
             yield break;

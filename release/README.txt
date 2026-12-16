@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.98 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.99 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -49,7 +49,10 @@ presses Start now when available.
 Scarab uses Noble's tokens by default. Turn on "Use Pharaoh's Tokens" to allow those tokens too.
 It presses one x1 spin at a time, checks each native spin's token permission and cost, confirms token use
 before continuing, and never buys tokens or spends gems. With no tokens to use (and no ancient coins
-when it opens the vault) it does not open the Tavern at all.
+when it opens the vault) it does not open the Tavern at all. With every sigil collected it presses
+Release to get the beast ("Release Beasts", on by default), then spins on.
+The Tavern, the Exotic Merchant and Meteorite Research also stay closed while your beer, exotic coins,
+emblems or meteorites are still short of what their last visit needed (price plus any reserve).
 Scarab Milestones also collects the repeat reward after milestone 20. It checks the vault before
 leaving if the separate vault task is on or the Scarab task is on with "Open Pharaoh's Vault" enabled.
 With both off, it keeps the coins.

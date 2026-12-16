@@ -49,6 +49,7 @@ internal static class Program
             Test("blocked prestige previews preserve the hourly sample and retry safely", PrestigeBlockedPreview);
             Test("free pickaxe claims distinguish unreadable data from success", LogIssueTests.FreePickaxeClaims);
             Test("Stage Fallback separates lost bosses from wave timeouts (#6)", IssueEightTests.StageFallbackDecisions);
+            Test("Tavern, Merchant and Library stay closed only while still short (#23)", CurrencyWaitTests.WaitsOnlyWhileShort);
         Test("stuck Town/Map/Guild buttons are reported once, after ten minutes, and their recovery", IssueEightTests.MenuButtonsStuck);
             Test("Stage Fallback times each wave at the highest stage by the game's wave counter (#12)", IssueEightTests.WaveTimeouts);
             Test("every boss press logs beaten or not, with Stage Fallback on or off", IssueEightTests.BossResults);

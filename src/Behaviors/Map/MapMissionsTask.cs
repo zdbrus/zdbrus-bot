@@ -87,9 +87,26 @@ public class MapMissionsTask : BotTask
         // One pass over the running missions: claim the finished ones, finish the free ones, and note when
         // the next one ends. (This used to be two full passes that opened every running mission twice.)
         DateTime? earliest = null;
+        var notOpened = 0;
         foreach (var mission in ScanMissions(m => m.IsActive).ToList())
         {
             var wasCompleted = mission.IsCompleted;
+            if (!wasCompleted)
+            {
+                // Issue #23: "is it necessary to open all running missions every time a mission is completed?" A
+                // running mission's pin shows its time left, so one that is not yet inside the free speed-up window
+                // is only noted for the next visit. It is opened when it can be finished or claimed, or when its
+                // pin cannot be read.
+                var endsAt = mission.TimeRequired;
+                if (endsAt != DateTime.MinValue &&
+                    (endsAt - DateTime.Now).TotalSeconds > BotSettings.FreeSpeedupSeconds + 10)
+                {
+                    var due = endsAt.AddSeconds(-BotSettings.FreeSpeedupSeconds);
+                    if (!earliest.HasValue || due < earliest.Value) earliest = due;
+                    notOpened++;
+                    continue;
+                }
+            }
             yield return mission.Select();
 
             if (!wasCompleted)
@@ -112,6 +129,8 @@ public class MapMissionsTask : BotTask
             yield return MissionRewardsPopup.Close;
             yield return MissionPreview.Close;
         }
+
+        if (notOpened > 0) Debug($"{notOpened} running mission(s) read from the map pins without opening them.");
 
         // Start new missions only while squads are free. With every squad busy there is nothing to start,
         // so the whole list is skipped instead of opening each mission to read "not enough squads".

@@ -349,7 +349,10 @@ public class ScarabGameTask : BotTask
     private MelonPreferences_Entry<bool> _play;
     private MelonPreferences_Entry<bool> _allowPharaoh;
     private MelonPreferences_Entry<bool> _vault;
+    private MelonPreferences_Entry<bool> _releaseBeasts;
     private ScarabAutoPlay _autoPlay;
+    private const string ReleaseButton = S + "/secondaryObjects/tablet/releaseBeast/releaseButton";
+    private const string BeastPopup = S + "/releaseTheBeastPopup";
 
     internal bool OpensVault => IsEnabled && _vault.Value;
 
@@ -367,6 +370,8 @@ public class ScarabGameTask : BotTask
         _allowPharaoh = c.CreateEntry("allow_pharaoh_tokens", false, "Use Pharaoh's Tokens",
             "Also spend available Pharaoh's tokens on Scarab spins. Off by default; never buys more tokens.");
         _vault = c.CreateEntry("open_vault", true, "Open Pharaoh's Vault", "Opens the vault whenever you have enough ancient coins.");
+        _releaseBeasts = c.CreateEntry("release_beasts", true, "Release Beasts",
+            "When all the sigils are collected, presses Release to get the beast. It costs nothing but the sigils.");
     }
 
     private static bool DedicatedVaultTaskEnabled => BotManager.AllTasks
@@ -421,6 +426,7 @@ public class ScarabGameTask : BotTask
             yield break;
         }
 
+        yield return ReleaseBeast();
         var vaultOn = ScarabVaultPolicy.ShouldCheck(_vault.Value, DedicatedVaultTaskEnabled, afterScarabPlay: true);
         // Spins pay out ancient coins. With the vault on, the coins are looked at after every spin and the vault is
         // opened as soon as it can be, then the spins go on (issue #23: "scarab still does not look at the Ancient
@@ -431,15 +437,22 @@ public class ScarabGameTask : BotTask
             if (_play.Value && Ui.Visible(S))
             {
                 _autoPlay = new ScarabAutoPlay(() => IsEnabled && _play.Value, () => _allowPharaoh.Value,
-                    vaultOn ? PharaohsVaultTask.CanOpen : null);
+                    vaultOn ? PharaohsVaultTask.CanOpen : null, _releaseBeasts.Value ? BeastReady : null);
                 yield return _autoPlay.Execute();
                 vaultReady = _autoPlay.VaultReady;
+                var beastReady = _autoPlay.BeastReady;
                 if (_autoPlay.ResumeSoon)
                 {
                     NextRunTime = DateTime.Now.AddMinutes(1);
                     BubbleQuietUntil = NextRunTime;
                 }
                 OnStopped();
+                if (beastReady)
+                {
+                    yield return ReleaseBeast();
+                    if (BeastReady()) break; // the release did not go through; spins wait for a later visit
+                    if (!vaultReady) continue;
+                }
             }
 
             var opened = 0;
@@ -454,8 +467,43 @@ public class ScarabGameTask : BotTask
             if (!vaultReady || opened == 0 || !IsEnabled || !BotManager.IsRunning) break;
         }
 
+        yield return ReleaseBeast();
         if (Ui.Visible(S)) yield return Ui.Click(S + "/closeButton");
         yield return Ui.LeaveTavern();
+    }
+
+    internal static bool BeastReady()
+    {
+        var mech = Il2Cpp.GameInitialize.MenuLoader?.ScarabGameMech;
+        return mech != null && Ui.Visible(S) && mech.CanCraftBeast();
+    }
+
+    /// <summary>
+    ///     Issue #23: "scarab does not collect a beast if you get all sigils". With every sigil collected the game
+    ///     shows Release on the tablet; pressing it turns the sigils into the beast. Nothing else is spent.
+    /// </summary>
+    private IEnumerator ReleaseBeast()
+    {
+        if (!_releaseBeasts.Value || !BeastReady() || !Ui.Clickable(ReleaseButton)) yield break;
+        var released = false;
+        yield return Ui.ClickUntil(Ui.Find(ReleaseButton), () => !BeastReady() || Ui.Visible(BeastPopup),
+            value => released = value, "release the beast", 2f);
+        if (!released)
+        {
+            Logger.Warning("[Scarab] Release made no visible change; the beast was left for a later visit.");
+            yield break;
+        }
+        Logger.Info("[Scarab] All sigils collected; released the beast.");
+        // The release plays an animation, then shows the beast. Wait it out and close whatever it left open.
+        yield return Ui.WaitUntil(() => !Ui.Visible(BeastPopup) || Ui.Visible(P.RewardsClose), _ => { }, 8f);
+        yield return Ui.CloseRewards();
+        if (Ui.Visible(BeastPopup))
+        {
+            Il2Cpp.GameInitialize.MenuLoader?.ScarabGameMech?.BeastPopupSetState(false);
+            yield return new WaitForSeconds(1f);
+        }
+        if (Ui.Visible(BeastPopup))
+            Logger.Warning("[Scarab] The beast popup is still open; leaving it for the screen cleanup.");
     }
 
 }

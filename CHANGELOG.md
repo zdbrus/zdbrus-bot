@@ -1,5 +1,12 @@
 ﻿# Changelog
 
+## 0.7.99 (2026-12-15)
+- **Tavern, Exotic Merchant and Library are no longer opened just to read "not enough" (issue #23).** Beer, game tokens, exotic coins, all three emblems and meteorites are read from the game's own data. Each task remembers what its last visit needed: the beer price of a token, the price of the upgrade it is holding at, the cheapest chest still wanted, and the research price plus your reserve. Until you have that much, the screen stays closed and the task checks again in 30 minutes. The merchant also waits 6 hours after a visit that found nothing to sell, and is never left closed for more than 8 hours. Changing a priority, plan or reserve opens it again straight away, and so does F2 RUN.
+- **Jewel and celestial chests (issue #23).** Buy Emblem Chests only bought gear chests. It now also buys jewel chests with Emblems of Valor and celestial chests with Emblems of Brotherhood (once unlocked), best chest first. Best Chest Only applies to each kind.
+- **Scarab releases the beast (issue #23).** With every sigil collected, the tablet shows Release. The bot now presses it, waits for the beast, then goes on spinning. It costs nothing but the sigils. New option Release Beasts, on by default.
+- **Map missions are not opened one by one (issue #23).** A running mission's pin on the map shows its time left, so the bot reads it there. A running mission is opened only once it is finished or inside the free speed-up window.
+- **Finished Oracle blessings are skipped (issue #23).** A blessing at its max level is passed without opening its preview.
+
 ## 0.7.98 (2026-12-14)
 - **The boss stage uses Max Seconds To Reach Boss only (issue #23).** 0.7.97 also timed each wave of your highest stage with Max Seconds Per Wave, so a 17-second limit stepped back before the boss could even appear. Your highest stage is now timed only by Max Seconds To Reach Boss (0 = not timed). Max Seconds Per Wave still covers every other stage, including the one a fallback landed on.
 - **Scarab checks the vault after every spin (issue #23).** Spins pay out ancient coins. The bot now looks at your coins after each spin, opens Pharaoh's Vault as soon as it can, then goes back to spinning. Before, it only looked once all spins were done.

@@ -75,7 +75,7 @@ Talents: leave **Talents To Buy** on Recommended and the bot follows a proven ta
 | Area | Automated |
 |------|-----------|
 | **Daily** | Daily rewards, check-in, free shop items, free Mystery Box, mail rewards, daily and weekly quests, battle pass free rewards (skips empty-track scans), opens eligible chests and free Mystery Boxes (keeps the ones you choose) |
-| **Town** | Firestone and meteorite research (your priority order, or an exact Research Plan of spots and levels), alchemist, Oracle rituals and blessings (only the blessings you tick, by priority or kept level with each other), engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, emblem chests, or only the best chest), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
+| **Town** | Firestone and meteorite research (your priority order, or an exact Research Plan of spots and levels), alchemist, Oracle rituals and blessings (only the blessings you tick, by priority or kept level with each other), engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, gear, jewel and celestial emblem chests, or only the best chest), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
 | **Guild** | Expeditions, free pickaxes, guild crystal, Chaos Rift (collects the last boss reward from mail, buys supplies, does the holy upgrades and Forbidden Knowledge, then hits last; eclipse stones, tomes and the guardians you choose are settings), personal tree, hero awakening, forbidden knowledge |
 | **Map** | Map missions (claims, free speedups, skips when every squad is busy; shortest first, longest first, or keep a few long missions running and fill the rest shortest first), Warfront loot, Liberation missions once a day after reset (Easy 1 star, Normal 2 stars, both, current, or every unlocked difficulty), Dungeon missions once a day after reset |
 | **Battle** | Arena (chooses the lowest readable opponent power within your limit and verifies the preview), war machine levels and blueprints for any machines you pick or your active squad, switches to your arena squad for arena fights and back, clicks coal miners and double-beer dragons the moment they appear |
@@ -147,7 +147,10 @@ is left untouched. After a confirmed reset, it waits briefly for the completion 
 Scarab uses Noble's tokens by default. Enable **Use Pharaoh's Tokens** in its task settings to allow
 those tokens too. It presses one x1 spin at a time, checks each native spin against those permissions,
 verifies token use before continuing, and never buys tokens or spends gems. With no tokens to use (and
-no ancient coins when it opens the vault) it does not open the Tavern at all.
+no ancient coins when it opens the vault) it does not open the Tavern at all. With every sigil collected
+it presses **Release** to get the beast (**Release Beasts**, on by default), then spins on.
+The Tavern, the Exotic Merchant and Meteorite Research also stay closed while your beer, exotic coins,
+emblems or meteorites are still short of what their last visit needed (price plus any reserve).
 **Scarab Milestones** also claims the repeat reward after milestone 20. It checks the vault before
 leaving if either the separate **Pharaoh's Vault** task or the Scarab task and its **Open Pharaoh's Vault**
 setting are on. With both off, it keeps the coins.
