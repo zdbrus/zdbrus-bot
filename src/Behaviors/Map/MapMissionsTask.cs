@@ -93,15 +93,14 @@ public class MapMissionsTask : BotTask
             var wasCompleted = mission.IsCompleted;
             if (!wasCompleted)
             {
-                // Issue #23: "is it necessary to open all running missions every time a mission is completed?" A
-                // running mission's pin shows its time left, so one that is not yet inside the free speed-up window
-                // is only noted for the next visit. It is opened when it can be finished or claimed, or when its
-                // pin cannot be read.
-                var endsAt = mission.TimeRequired;
-                if (endsAt != DateTime.MinValue &&
-                    (endsAt - DateTime.Now).TotalSeconds > BotSettings.FreeSpeedupSeconds + 10)
+                // Issue #23: "is it necessary to open all running missions every time a mission is completed?" The
+                // game's mission data has the time left, so a mission not yet inside the free speed-up window is only
+                // noted for the next visit. It is opened when it can be finished or claimed, or when the time left
+                // cannot be read. (0.7.99 read the pin's time text, which is hidden while a mission runs.)
+                var left = mission.TimeLeft;
+                if (left.HasValue && left.Value.TotalSeconds > BotSettings.FreeSpeedupSeconds + 10)
                 {
-                    var due = endsAt.AddSeconds(-BotSettings.FreeSpeedupSeconds);
+                    var due = DateTime.Now + left.Value - TimeSpan.FromSeconds(BotSettings.FreeSpeedupSeconds);
                     if (!earliest.HasValue || due < earliest.Value) earliest = due;
                     notOpened++;
                     continue;
@@ -130,7 +129,8 @@ public class MapMissionsTask : BotTask
             yield return MissionPreview.Close;
         }
 
-        if (notOpened > 0) Debug($"{notOpened} running mission(s) read from the map pins without opening them.");
+        if (notOpened > 0)
+            Logger.Info($"[Map Missions] {notOpened} running mission(s) not opened; the next is due {earliest:HH:mm}.");
 
         // Start new missions only while squads are free. With every squad busy there is nothing to start,
         // so the whole list is skipped instead of opening each mission to read "not enough squads".

@@ -866,6 +866,7 @@ namespace Firebot.Behaviors.Extra
             public bool Completed = false;
             public DateTime Ends;
             public TimeSpan? Duration;
+            public TimeSpan? TimeLeft;
         }
         public static readonly Dictionary<string, Mission> Missions = new();
         public static readonly List<string> Started = new();
@@ -1130,6 +1131,7 @@ namespace Firebot.GameModel.Features.Map.Missions
         public bool IsCompleted => Mission.Completed;
         public DateTime TimeRequired => Mission.Ends;
         public TimeSpan? FullDuration => Mission.Duration;
+        public TimeSpan? TimeLeft => Mission.TimeLeft;
         public IEnumerator Select() { MapFixture.Selected = Name; yield break; }
     }
 

@@ -1,5 +1,13 @@
 ﻿# Changelog
 
+## 0.7.100 (2026-12-16)
+- **Map missions really are read without opening them (issue #23).** 0.7.99 read a running mission's time from its pin, but the pin hides that text while a mission runs, so every mission was still opened. The time left now comes from the game's own mission data. A running mission is opened only once it is finished or inside the free speed-up window, and the log says how many were left closed.
+- **Finished Oracle blessings stay closed (issue #23).** 0.7.99's max-level check did not catch them. A blessing whose preview shows it finished is now remembered and passed without opening, rechecked every 6 hours.
+- **Awakening falls back to a smaller amount (issue #23).** With x20 chosen but not unlocked, the bot did nothing. It now uses the largest unlocked amount at or below yours. New option **Use All Crystals** (off by default): once a batch of your amount is unaffordable, it goes on with x10, x5, x2 and x1 until none is affordable.
+- **Leave no longer counts as a lost boss (issue #23).** The battle screen has two Leave buttons and only one was watched. Both are now, and a fight that ends within 30 seconds of pressing Leave is a fight you left, so it does not fall back.
+- **F2 opens Temple Prestige (issue #23).** F2 RUN did nothing when no prestige trigger was due. It now opens the Temple and logs the reading. It still prestiges only on one of the usual triggers.
+- The Max Seconds Per Wave description fits its box again.
+
 ## 0.7.99 (2026-12-15)
 - **Tavern, Exotic Merchant and Library are no longer opened just to read "not enough" (issue #23).** Beer, game tokens, exotic coins, all three emblems and meteorites are read from the game's own data. Each task remembers what its last visit needed: the beer price of a token, the price of the upgrade it is holding at, the cheapest chest still wanted, and the research price plus your reserve. Until you have that much, the screen stays closed and the task checks again in 30 minutes. The merchant also waits 6 hours after a visit that found nothing to sell, and is never left closed for more than 8 hours. Changing a priority, plan or reserve opens it again straight away, and so does F2 RUN.
 - **Jewel and celestial chests (issue #23).** Buy Emblem Chests only bought gear chests. It now also buys jewel chests with Emblems of Valor and celestial chests with Emblems of Brotherhood (once unlocked), best chest first. Best Chest Only applies to each kind.

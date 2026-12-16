@@ -48,6 +48,30 @@ public class MissionPin : GameElement
         }
     }
 
+    /// <summary>
+    ///     Time left on a running mission, straight from the game's mission data (issue #23); null when unreadable.
+    ///     The pin's own time text is hidden while a mission runs, so it cannot be read there.
+    /// </summary>
+    public TimeSpan? TimeLeft
+    {
+        get
+        {
+            try
+            {
+                if (!TryGetComponent(out MapMissionInteraction interaction) || interaction.mapMission == null)
+                    return null;
+                var seconds = (double)interaction.mapMission.TimeLeft();
+                return double.IsFinite(seconds) && seconds >= 0 && seconds < TimeSpan.FromDays(30).TotalSeconds
+                    ? TimeSpan.FromSeconds(seconds)
+                    : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
     public IEnumerator Select()
     {
         if (!IsVisible())

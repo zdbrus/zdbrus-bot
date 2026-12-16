@@ -1613,9 +1613,15 @@ public class OracleBlessingsTask : BotTask
     ///     whether a blessing is at its max level, so a finished one is passed without opening its preview. Unreadable
     ///     data means it is opened as before.
     /// </summary>
+    // Issue #23 (0.7.99 follow-up): "Oracle still opens all maxed blessings". A blessing whose preview showed it
+    // finished is remembered and passed without opening, rechecked after 6 hours in case it was not truly finished.
+    private readonly Dictionary<string, DateTime> _finished = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan FinishedRecheck = TimeSpan.FromHours(6);
+
     private static bool BlessingMaxed(Transform tile)
     {
-        var interaction = tile != null ? tile.GetComponent<OracleBlessingInteraction>() : null;
+        var interaction = tile == null ? null
+            : tile.GetComponent<OracleBlessingInteraction>() ?? tile.GetComponentInChildren<OracleBlessingInteraction>(true);
         var all = GameInitialize.HandlerLoader?.oracleHandler?.blessings;
         if (interaction == null || all == null) return false;
         return all.TryGetValue(interaction.blessingCode, out var blessing) && blessing != null && blessing.IsMaxLevel();
@@ -1624,7 +1630,8 @@ public class OracleBlessingsTask : BotTask
     private IEnumerator BuyOne((Transform tile, string name) blessing, string scope, int limit,
         Action<Outcome, int, int?> done)
     {
-        if (!Ui.Clickable(blessing.tile) || BlessingMaxed(blessing.tile))
+        if (!Ui.Clickable(blessing.tile) || BlessingMaxed(blessing.tile) ||
+            (_finished.TryGetValue(blessing.name, out var finishedAt) && DateTime.Now - finishedAt < FinishedRecheck))
         {
             done(Outcome.Advance, 0, null);
             yield break;
@@ -1693,7 +1700,10 @@ public class OracleBlessingsTask : BotTask
         if (failed || string.IsNullOrWhiteSpace(finalLevel) || (!maxed && (available || missingControl)))
             done(!failed && count >= limit && stillClickable ? Outcome.MoreToBuy : Outcome.Hold, count, level);
         else
+        {
+            _finished[blessing.name] = DateTime.Now;
             done(Outcome.Advance, count, level);
+        }
     }
 }
 

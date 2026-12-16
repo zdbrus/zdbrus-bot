@@ -1340,6 +1340,9 @@ public class BossRetryTask : BotTask
     private float _nextLeaveHookAt;
     private float _nextLeaveSearchAt;
     private bool _leaveHookFailed;
+    // When the player last pressed Leave. A lost-looking result within 30 seconds of it is a fight the player left,
+    // even when the press came before the bot had started watching that fight.
+    private DateTime _leavePressedAt = DateTime.MinValue;
     private UnityEngine.Events.UnityAction _leaveAction;
     protected override bool EnabledByDefault => true;
 
@@ -1421,16 +1424,30 @@ public class BossRetryTask : BotTask
         _nextLeaveHookAt = Time.unscaledTime + FullScanIntervalSeconds;
         try
         {
-            var leave = Ui.Find(LeaveTop) ?? Ui.Find(LeaveSide) ?? SearchLeaveButton();
-            if (leave == null || !leave.TryGetComponent(out Button button)) return;
-            // Removed and added again each time, so the listener comes back if the game resets the button's listeners.
+            // Issue #23 (0.7.99 follow-up): "using Leave while bossfight again counts as lost". The battle screen
+            // has a Leave button at the top and one at the side, and only the first one found was watched, which
+            // could be the hidden one. Every Leave button is watched now.
+            var buttons = new List<Transform>();
+            foreach (var path in new[] { LeaveTop, LeaveSide })
+            {
+                var t = Ui.Find(path);
+                if (t != null && !buttons.Contains(t)) buttons.Add(t);
+            }
+            foreach (var t in SearchLeaveButtons())
+                if (!buttons.Contains(t)) buttons.Add(t);
             if (_leaveAction == null) _leaveAction = (Action)OnLeavePressed;
-            button.onClick.RemoveListener(_leaveAction);
-            button.onClick.AddListener(_leaveAction);
-            var id = button.GetInstanceID();
-            if (id == _leaveHookedId) return;
-            _leaveHookedId = id;
-            Logger.Debug($"[Boss Retry] Watching the game's Leave button ('{(leave.parent != null ? leave.parent.name + "/" : "")}{leave.name}').");
+            var ids = 0;
+            foreach (var leave in buttons)
+            {
+                if (leave == null || !leave.TryGetComponent(out Button button)) continue;
+                // Removed and added again each time, so the listener comes back if the game resets its listeners.
+                button.onClick.RemoveListener(_leaveAction);
+                button.onClick.AddListener(_leaveAction);
+                ids = unchecked(ids * 31 + button.GetInstanceID());
+            }
+            if (ids == 0 || ids == _leaveHookedId) return;
+            _leaveHookedId = ids;
+            Logger.Debug($"[Boss Retry] Watching {buttons.Count} Leave button(s) on the battle screen.");
         }
         catch (Exception e)
         {
@@ -1440,21 +1457,25 @@ public class BossRetryTask : BotTask
         }
     }
 
-    private Transform SearchLeaveButton()
+    private readonly List<Transform> _foundLeaveButtons = new();
+
+    private List<Transform> SearchLeaveButtons()
     {
-        if (Time.unscaledTime < _nextLeaveSearchAt) return null;
+        if (Time.unscaledTime < _nextLeaveSearchAt) return _foundLeaveButtons;
         _nextLeaveSearchAt = Time.unscaledTime + LeaveSearchSeconds;
+        _foundLeaveButtons.Clear();
         var root = Ui.Find(P.Battle);
-        if (root == null) return null;
+        if (root == null) return _foundLeaveButtons;
         foreach (var t in root.GetComponentsInChildren<Transform>(true))
-            if (t != null && t.name == "leaveBossButton") return t;
-        return null;
+            if (t != null && t.name.StartsWith("leaveBoss", StringComparison.OrdinalIgnoreCase)) _foundLeaveButtons.Add(t);
+        return _foundLeaveButtons;
     }
 
     private void OnLeavePressed()
     {
         try
         {
+            _leavePressedAt = DateTime.Now;
             _watch.PlayerLeft();
             _lastAttemptStage = 0;
             Logger.Debug($"[Boss Retry] Leave pressed during the boss fight at stage {_watch.Stage}.");
@@ -1527,6 +1548,8 @@ public class BossRetryTask : BotTask
         if (!_watch.Active) return;
         var fightUp = _watch.Started && !bossFight && stageKnown && stage == _watch.Stage && FightUp(true);
         var result = _watch.Observe(stageKnown, stage, bossFight, fightUp, now, out var gaveUp);
+        if (result == BossResult.NotBeaten && (now - _leavePressedAt).TotalSeconds is >= 0 and < 30)
+            result = BossResult.Left;
         if (result != BossResult.Pending) OnBossResult(result, stage);
         else if (gaveUp) OnBossGaveUp(stage);
     }

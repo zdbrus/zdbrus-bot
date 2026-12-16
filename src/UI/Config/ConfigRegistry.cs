@@ -516,8 +516,7 @@ internal static class ConfigRegistry
             "Allowed range: 1 to 20. Default: 3.",
 
         ["boss_retry/fallback_seconds"] =
-            "Seconds one wave may take before stepping back, also on the\n" +
-            "stage a fallback landed on. Each cleared wave restarts the clock.\n" +
+            "Seconds one wave may take before stepping back; each cleared wave restarts it.\n" +
             "Your top (boss) stage uses Max Seconds To Reach Boss instead. 0 = off.\n" +
             "Allowed range: 0 to 14400. Default: 60.",
 

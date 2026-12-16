@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.99 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.100 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -57,8 +57,9 @@ Scarab Milestones also collects the repeat reward after milestone 20. It checks 
 leaving if the separate vault task is on or the Scarab task is on with "Open Pharaoh's Vault" enabled.
 With both off, it keeps the coins.
 F1 > Guild > Awaken Heroes > Awaken Amount offers x1, x2, x5, x10 and x20 (default x1).
-Awakening uses Auto for every affordable selected batch, without dropping to a smaller amount or
-buying crystals. Both Auto activities turn off when finished or when the bot stops. Large balances
+Awakening uses Auto for every affordable selected batch. An amount not unlocked yet falls back to the
+next smaller one, and "Use All Crystals" goes on with smaller batches until none is affordable. It never
+buys crystals. Both Auto activities turn off when finished or when the bot stops. Large balances
 may be split across visits to respect Max Task Runtime.
 Compatible town and guild tasks reuse their hub. Popup cleanup remains, and the bot returns to
 battle for battle tasks and idle upgrade windows. AutoUpgrade is a separate worker, not the last task.

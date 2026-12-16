@@ -244,7 +244,9 @@ public class TemplePrestigeTask : BotTask
         var sampleDue = _efficiency.Value > 0 && (!hasSampleTime || sampledAt > DateTime.Now ||
                         DateTime.Now - sampledAt >= TimeSpan.FromHours(1));
         var stageReading = $"Stage {StageText(stage, highest)} | {stalled:0.0}h without a new best | boss tries {bossAttempts}/{_bossAttempts.Value}";
-        if (!isStalled && !sampleDue && !bossRetriesReached)
+        // Issue #23 (0.7.99 follow-up): "using F2 Temple Prestige does not open it". F2 RUN opens the screen and
+        // logs the reading even with nothing due; it still prestiges only on one of the usual triggers.
+        if (!isStalled && !sampleDue && !bossRetriesReached && !RunningFromRunNow)
         {
             NextRunTime = NextQuickCheck(stalled, hasSampleTime ? sampledAt : (DateTime?)null);
             Report("Waiting for progress or the next growth sample.", stageReading);

@@ -20,13 +20,26 @@ public class AwakenHeroesTask : BotTask
     private const string Crystals = A + "/counters/currencyInteraction (ArcaneCrystal)/quantity";
     private const string Auto = A + "/autoAwakenToggle";
     private MelonPreferences_Entry<int> _quantity;
+    private MelonPreferences_Entry<bool> _spendAll;
     private NativeAutoPlay _autoRun;
+    private static readonly int[] Amounts = { 20, 10, 5, 2, 1 };
 
     protected override void OnConfigure(MelonPreferences_Category category)
     {
         _quantity = category.CreateEntry("quantity", 1, "Awaken Amount",
-            "Auto awakens in x1, x2, x5, x10 or x20 batches until another batch is unaffordable. Uses Arcane Crystals, never gems.");
+            "Auto awakens in x1, x2, x5, x10 or x20 batches until another batch is unaffordable. Uses Arcane Crystals, " +
+            "never gems. If the amount is not unlocked yet, the next smaller one is used.");
+        _spendAll = category.CreateEntry("spend_all_crystals", false, "Use All Crystals",
+            "Off: stops when the next batch of Awaken Amount is unaffordable. On: then goes on with smaller batches " +
+            "(x10, x5, x2, x1) until no batch is affordable. Default: off.");
     }
+
+    /// <summary>
+    ///     The amounts to try, largest first: the chosen amount, then the smaller ones (issue #23: x20 set but not
+    ///     unlocked did nothing). Locked amounts are passed over; with Use All Crystals off only the first usable one
+    ///     is spent.
+    /// </summary>
+    internal static int[] AmountsFrom(int chosen) => Array.FindAll(Amounts, a => a <= chosen);
 
     internal static bool ValidQuantity(int quantity) => quantity is 1 or 2 or 5 or 10 or 20;
 
@@ -111,17 +124,33 @@ public class AwakenHeroesTask : BotTask
             yield break;
         }
 
-        var selector = A + "/awakeningOptions/" +
-                       (quantity == 20 ? "awakeningQuantityGrid1" : "awakeningQuantityGrid") +
-                       "/changeQuantityButton" + quantity;
-        if ((int)mech.awakeningQuantity != quantity)
-            yield return Ui.Click(selector, 0.3f);
-        if ((int)mech.awakeningQuantity != quantity)
+        foreach (var amount in AmountsFrom(quantity))
         {
-            Logger.Warning($"[Awakening] x{quantity} is locked or could not be selected; no fallback amount used.");
-            yield break;
+            var selector = A + "/awakeningOptions/" +
+                           (amount == 20 ? "awakeningQuantityGrid1" : "awakeningQuantityGrid") +
+                           "/changeQuantityButton" + amount;
+            if ((int)mech.awakeningQuantity != amount)
+                yield return Ui.Click(selector, 0.3f);
+            if ((int)mech.awakeningQuantity != amount)
+            {
+                Logger.Info($"[Awakening] x{amount} is locked or could not be selected; trying a smaller amount.");
+                continue;
+            }
+
+            var stop = false;
+            var confirmedHere = 0;
+            yield return RunAuto(mech, amount, quantity, value => confirmedHere = value, value => stop = value);
+            if (stop || !Ui.Visible(A)) break;
+            // Use All Crystals off: one usable amount only, as before.
+            if (!_spendAll.Value) break;
         }
 
+        if (Ui.Visible(A)) yield return Ui.Click(A + "/closeButton", 0.5f);
+    }
+
+    /// <summary>One Auto run at one amount. stop is set when the run ended for a reason other than affordability.</summary>
+    private IEnumerator RunAuto(AwakeningMech mech, int quantity, int chosen, Action<int> report, Action<bool> stop)
+    {
         var receipt = new AutoPlayReceipt();
         bool Affordable() => Ui.Visible(A) && PricedInCrystals() &&
                              (int)mech.awakeningQuantity == quantity &&
@@ -130,13 +159,12 @@ public class AwakenHeroesTask : BotTask
         {
             Logger.Info($"[Awakening] No affordable x{quantity} batch; crystals {CrystalBalance()}, cost {Cost()}, " +
                         $"crystal price {(PricedInCrystals() ? "shown" : "not shown")}.");
-            yield return Ui.Click(A + "/closeButton", 0.5f);
             yield break;
         }
 
         bool Permit(PlayTokenSelection _)
         {
-            if (!IsEnabled || !BotManager.IsRunning || _quantity.Value != quantity || !receipt.Observe() || !Affordable())
+            if (!IsEnabled || !BotManager.IsRunning || _quantity.Value != chosen || !receipt.Observe() || !Affordable())
             {
                 Logger.Info("[Awakening] Auto stopped: no next affordable selected batch, changed settings, or unconfirmed spending.");
                 return false;
@@ -154,6 +182,7 @@ public class AwakenHeroesTask : BotTask
             if (!toggled || (!mech.autoAwakenOn && !_autoRun.Stopped))
             {
                 Logger.Warning("[Awakening] Auto mode could not be confirmed; nothing else attempted.");
+                stop(true);
                 yield break;
             }
             // Some game versions start on the toggle; others need one initial Awaken press.
@@ -174,9 +203,11 @@ public class AwakenHeroesTask : BotTask
                 }
                 if (receipt.Invalid || !IsEnabled || !Ui.Visible(A) || !mech.autoAwakenOn ||
                     (!receipt.Pending && !Affordable())) break;
+                if (receipt.Invalid || !IsEnabled) stop(true);
                 if (Time.unscaledTime - lastProgress > 15f)
                 {
                     Logger.Warning("[Awakening] Auto made no confirmed progress for 15 seconds; stopping.");
+                    stop(true);
                     break;
                 }
                 if (Time.unscaledTime - started > Math.Max(1, BotSettings.MaxTaskRuntime - 10))
@@ -184,6 +215,7 @@ public class AwakenHeroesTask : BotTask
                     Logger.Info("[Awakening] Reached the task time limit; remaining batches will resume later.");
                     NextRunTime = DateTime.Now.AddMinutes(1);
                     BubbleQuietUntil = NextRunTime;
+                    stop(true);
                     break;
                 }
                 yield return new WaitForSeconds(0.1f);
@@ -192,10 +224,10 @@ public class AwakenHeroesTask : BotTask
             if (receipt.Pending && !receipt.Invalid)
                 yield return Ui.WaitUntil(receipt.Observe, _ => { }, 8f);
             if (receipt.Pending) Logger.Warning("[Awakening] The final batch's crystal use remains unconfirmed.");
+            if (receipt.Invalid || receipt.Pending) stop(true);
             Logger.Info($"[Awakening] Auto confirmed {receipt.Confirmed} awakening(s) at x{quantity}; crystals now {CrystalBalance()}.");
+            report(receipt.Confirmed);
         }
         finally { OnStopped(); }
-
-        if (Ui.Visible(A)) yield return Ui.Click(A + "/closeButton", 0.5f);
     }
 }

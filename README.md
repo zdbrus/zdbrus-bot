@@ -156,8 +156,9 @@ leaving if either the separate **Pharaoh's Vault** task or the Scarab task and i
 setting are on. With both off, it keeps the coins.
 
 Under **F1 > Guild > Awaken Heroes**, choose **Awaken Amount**: x1, x2, x5, x10 or x20 (default x1).
-Awakening uses **Auto** until another selected batch is unaffordable; it does not drop to a smaller
-amount or buy Arcane Crystals. Both Auto activities stop when finished or when the bot stops.
+Awakening uses **Auto** until another selected batch is unaffordable. An amount you have not unlocked
+yet falls back to the next smaller one. Turn on **Use All Crystals** to go on with smaller batches until
+none is affordable. It never buys Arcane Crystals. Both Auto activities stop when finished or when the bot stops.
 Large balances may be split across visits to respect **Max Task Runtime**.
 
 Compatible tasks in the same town or guild reuse that hub, while still closing finished activities
