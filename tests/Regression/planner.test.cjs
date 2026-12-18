@@ -146,3 +146,88 @@ test('greedy crew fill uses Arena marginal power, not Campaign power', () => {
   assert.deepEqual(plain(campaign.crews), { aegis: ['hero'], hunter: [] });
   assert.deepEqual(plain(arena.crews), { aegis: [], hunter: ['hero'] });
 });
+
+// A real account read from the game on 2026-12-17: pre-crew stats, crews and the game's own finished numbers.
+const LIVE_HEROES = [
+  [0, 'tank', [['ankh', 3, 2], ['rune', 3, 3], ['idol', 3, 1], ['necklace', 3, 1], ['trinket', 2, 0]], [19.5, 15, 32.2]],
+  [1, 'damage', [['ankh', 3, 2], ['rune', 3, 3], ['idol', 3, 0], ['necklace', 1, 2]], [19.6, 11, 12]],
+  [2, 'damage', [['ankh', 3, 3], ['rune', 2, 3], ['idol', 2, 1], ['talisman', 1, 2]], [21, 11, 5.5]],
+  [3, 'damage', [['ankh', 3, 1], ['rune', 3, 3], ['idol', 3, 1], ['talisman', 1, 2], ['necklace', 3, 3], ['trinket', 1, 2]], [34.3, 19, 24.5]],
+  [4, 'healer', [['ankh', 3, 1], ['rune', 3, 3], ['idol', 2, 1], ['talisman', 3, 3]], [20.5, 30.8, 5.5]],
+  [21, 'tank', [['ankh', 3, 1], ['rune', 3, 1], ['idol', 3, 1], ['necklace', 2, 1]], [15, 9.5, 21]],
+].map(([id, spec, jewels, game]) => ({ id, spec, game,
+  jewels: Object.fromEntries(jewels.map(([slot, rarity, level]) => [slot, { rarity, level }])) }));
+const LIVE_MACHINES = [
+  ['fortress', [1483.545974108303, 35476.09938085073, 967.5299831141109], [0, 4], [60825, 1660281, 37443], 41759, 6530],
+  ['judgement', [2138.3261273945504, 7291.242615099026, 139.61953943806645], [3], [75482, 145824, 3560], 18668, 4657],
+  ['talos', [2173.17716802305, 9307.969295871097, 201.6726680772071], [21], [34770, 97733, 4436], 12467, 4067],
+  ['cloudfist', [3128.9919653910342, 16425.176269941665, 247.4914499299248], [1, 2], [130166, 377779, 4578], 28909, 5389],
+];
+const liveAccount = () => ({ ...account(LIVE_MACHINES.map(([id, [damage, health, armor]]) =>
+  machine(id, 1, { basicOverride: { damage, health, armor } })), LIVE_HEROES), engineerLevel: 4, crewSlots: 4 });
+
+test('crew bonus, battle stats, power and arena power match the game for a real account', () => {
+  for (const h of LIVE_HEROES)
+    E.ATTRS.forEach((attr, i) => assert.ok(Math.abs(E.crewMemberBonus(h, attr) - h.game[i]) < 1e-9, `${h.id} ${attr}`));
+  const a = liveAccount();
+  for (const [id, , crewIds, battle, power, arenaPower] of LIVE_MACHINES) {
+    const stats = E.machineStats(a.machines.find(m => m.id === id), a, crewIds.map(c => LIVE_HEROES.find(h => h.id === c)));
+    E.ATTRS.forEach((attr, i) => assert.ok(Math.abs(stats.battle[attr] / battle[i] - 1) < 5e-4, `${id} ${attr}`));
+    assert.ok(Math.abs(stats.battlePower - power) <= 2, `${id} power ${stats.battlePower}`);
+    assert.ok(Math.abs(stats.arenaPower - arenaPower) <= 2, `${id} arena ${stats.arenaPower}`);
+  }
+});
+
+// Every way to seat the heroes (or bench them) on a fixed squad, for checking the optimizer's answer.
+function bruteBest(a, squad, mode) {
+  const heroes = a.heroes, cap = a.crewSlots, seats = new Array(heroes.length).fill(-1);
+  let best = -1;
+  (function place(i) {
+    if (i === heroes.length) {
+      const crews = squad.map((_, k) => heroes.filter((_, j) => seats[j] === k));
+      if (crews.some(c => c.length > cap)) return;
+      const total = squad.reduce((s, m, k) => s + score(a, m, mode, crews[k]), 0);
+      if (total > best) best = total;
+      return;
+    }
+    for (let k = -1; k < squad.length; k++) { seats[i] = k; place(i + 1); }
+  })(0);
+  return best;
+}
+
+test('optimizer finds the best crews for a real account in Campaign and Arena', () => {
+  const a = liveAccount();
+  for (const mode of ['campaign', 'arena']) {
+    const r = E.optimize(a, { mode, requireTank: true });
+    const best = bruteBest(a, r.squad.map(id => a.machines.find(m => m.id === id)), mode);
+    assert.ok(Math.abs(r.squadPower - best) < 1e-6, `${mode}: ${r.squadPower} vs best ${best}`);
+  }
+  // Campaign wants three heroes on Fortress, which swaps alone could never reach.
+  const campaign = E.optimize(a, { mode: 'campaign', requireTank: true });
+  assert.equal(campaign.crews.fortress.length, 3);
+});
+
+test('optimizer matches the best crews on random rosters', () => {
+  let seed = 1;
+  const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
+  const specs = ['damage', 'tank', 'healer'], types = Object.keys(E.JEWEL_TYPES);
+  for (let t = 0; t < 25; t++) {
+    const machines = ids.slice().sort(() => rnd(3) - 1).slice(0, 4).map(id => machine(id, 1 + rnd(40),
+      { rarity: rnd(4), blueprints: { damage: rnd(30), health: rnd(30), armor: rnd(30) } }));
+    const heroes = [...Array(5)].map((_, i) => ({ id: i, spec: specs[rnd(3)],
+      jewels: Object.fromEntries(types.filter(() => rnd(10) < 7).map(k => [k, { rarity: 1 + rnd(5), level: rnd(8) }])) }));
+    const a = { ...account(machines, heroes), engineerLevel: 10, crewSlots: 2 + rnd(2) };
+    for (const mode of ['campaign', 'arena']) {
+      const r = E.optimize(a, { mode });
+      const best = bruteBest(a, r.squad.map(id => machines.find(m => m.id === id)), mode);
+      assert.ok(r.squadPower >= best * (1 - 1e-3), `roster ${t} ${mode}: ${r.squadPower} vs ${best}`);
+    }
+  }
+});
+
+test('locked heroes stay put through the shake rounds', () => {
+  const a = liveAccount();
+  const r = E.optimize(a, { mode: 'campaign', requireTank: true, locked: { 21: 'judgement', 3: 'talos' } });
+  assert.ok(r.crews.judgement.includes(21));
+  assert.ok(r.crews.talos.includes(3));
+});

@@ -713,18 +713,27 @@ function optimizeForSquad(account, opts = {}, fixedSquad = null) {
   const cap = account.crewSlots || maxCrew(account.engineerLevel);
   const squadSize = Math.min(5, machines.length);
   const locked = opts.locked || {}; // { heroId: machineId }
-  const machinePower = (wm, crew) => {
-    const stats = machineStats(wm, account, crew);
-    return opts.mode === 'arena' ? stats.arenaPower : stats.battlePower;
+  const heroOf = new Map(heroes.map(h => [h.id, h]));
+  // A machine's power depends only on the machine and the set of heroes on it, so each combination is worked out
+  // once per optimize() call. The search below tries thousands of moves that mostly repeat combinations.
+  const cache = opts.cache || new Map();
+  const powerOf = (wm, ids) => {
+    const key = wm.id + '|' + ids.map(String).sort().join('.');
+    let p = cache.get(key);
+    if (p === undefined) {
+      const stats = machineStats(wm, account, ids.map(id => heroOf.get(id)));
+      p = opts.mode === 'arena' ? stats.arenaPower : stats.battlePower;
+      cache.set(key, p);
+    }
+    return p;
   };
+  const machinePower = (wm, crew) => powerOf(wm, crew.map(h => h.id));
 
-  const score = (assign) => {
+  const score = (assign, withDetail = false) => {
     let total = 0; const detail = [];
     for (const wm of assign.squad) {
-      const crew = assign.crews[wm.id].map(id => heroes.find(h => h.id === id));
-      const st = machineStats(wm, account, crew);
-      total += opts.mode === 'arena' ? st.arenaPower : st.battlePower;
-      detail.push(st);
+      total += powerOf(wm, assign.crews[wm.id]);
+      if (withDetail) detail.push(machineStats(wm, account, assign.crews[wm.id].map(id => heroOf.get(id))));
     }
     return { total, detail };
   };
@@ -769,34 +778,70 @@ function optimizeForSquad(account, opts = {}, fixedSquad = null) {
     if (best) { crews[best.wm].push(best.h); used.add(best.h); improved = true; }
   }
 
-  // 3. hill climb: swap heroes between machines / with the bench
-  let state = { squad, crews };
-  let cur = score(state).total;
-  const bench = () => heroes.filter(h => !Object.values(state.crews).flat().includes(h.id)).map(h => h.id);
-  for (let iter = 0; iter < 50; iter++) {
-    let bestMove = null;
-    const ids = squad.map(w => w.id);
-    for (let a = 0; a < ids.length; a++) for (const ha of state.crews[ids[a]]) {
-      if (locked[ha]) continue;
-      for (let b = a + 1; b < ids.length; b++) for (const hb of state.crews[ids[b]]) {
-        if (locked[hb]) continue;
-        const t = cloneCrews(state.crews);
-        t[ids[a]] = t[ids[a]].map(x => x === ha ? hb : x);
-        t[ids[b]] = t[ids[b]].map(x => x === hb ? ha : x);
+  // 3. hill climb: swap heroes between machines or with the bench, and move a hero to a machine with a free seat
+  //    (swaps alone get stuck when one machine should end up with more crew than another).
+  const climb = (start) => {
+    let state = start, cur = score(state).total;
+    const bench = () => heroes.filter(h => !Object.values(state.crews).flat().includes(h.id)).map(h => h.id);
+    for (let iter = 0; iter < 200; iter++) {
+      let bestMove = null;
+      const ids = squad.map(w => w.id), benched = bench();
+      const consider = (t) => {
         const s = score({ squad, crews: t }).total;
         if (s > cur + 1e-9 && (!bestMove || s > bestMove.s)) bestMove = { s, t };
+      };
+      for (let a = 0; a < ids.length; a++) for (const ha of state.crews[ids[a]]) {
+        if (locked[ha]) continue;
+        for (let b = a + 1; b < ids.length; b++) for (const hb of state.crews[ids[b]]) {
+          if (locked[hb]) continue;
+          const t = cloneCrews(state.crews);
+          t[ids[a]] = t[ids[a]].map(x => x === ha ? hb : x);
+          t[ids[b]] = t[ids[b]].map(x => x === hb ? ha : x);
+          consider(t);
+        }
+        for (let b = 0; b < ids.length; b++) {
+          if (b === a || state.crews[ids[b]].length >= cap) continue;
+          const t = cloneCrews(state.crews);
+          t[ids[a]] = t[ids[a]].filter(x => x !== ha);
+          t[ids[b]].push(ha);
+          consider(t);
+        }
+        for (const hb of benched) {
+          const t = cloneCrews(state.crews);
+          t[ids[a]] = t[ids[a]].map(x => x === ha ? hb : x);
+          consider(t);
+        }
       }
-      for (const hb of bench()) {
+      for (const id of ids) if (state.crews[id].length < cap) for (const hb of benched) {
         const t = cloneCrews(state.crews);
-        t[ids[a]] = t[ids[a]].map(x => x === ha ? hb : x);
-        const s = score({ squad, crews: t }).total;
-        if (s > cur + 1e-9 && (!bestMove || s > bestMove.s)) bestMove = { s, t };
+        t[id].push(hb);
+        consider(t);
       }
+      if (!bestMove) break;
+      state = { squad, crews: bestMove.t }; cur = bestMove.s;
     }
-    if (!bestMove) break;
-    state = { squad, crews: bestMove.t }; cur = bestMove.s;
+    return { state, cur };
+  };
+  let { state, cur } = climb({ squad, crews });
+
+  // 4. shake and climb again: move a few random unlocked heroes to random seats or the bench and keep the result
+  //    only if it beats the best so far. Seeded, so the same roster always gives the same answer.
+  let seed = 12345;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
+  const free = heroes.map(h => h.id).filter(id => !locked[id]);
+  for (let round = 0; round < (opts.shake ?? 30) && free.length; round++) {
+    const t = cloneCrews(state.crews);
+    for (let k = 0; k < 3; k++) {
+      const hid = free[rnd(free.length)];
+      for (const id of Object.keys(t)) t[id] = t[id].filter(x => x !== hid);
+      const open = squad.map(w => w.id).filter(id => t[id].length < cap);
+      const dest = rnd(open.length + 1);
+      if (dest < open.length) t[open[dest]].push(hid);
+    }
+    const next = climb({ squad, crews: t });
+    if (next.cur > cur + 1e-9) { state = next.state; cur = next.cur; }
   }
-  const result = score(state);
+  const result = score(state, true);
   return { squad: squad.map(w => w.id), crews: state.crews, squadPower: result.total, machines: result.detail };
 }
 
@@ -806,7 +851,8 @@ function optimize(account, opts = {}) {
   const machines = account.machines.filter(m => m.owned !== false);
   const requiredSpecs = (opts.requireTank ? [SPEC.TANK, SPEC.HEALER] : [SPEC.HEALER])
     .filter(spec => machines.some(m => WAR_MACHINES[m.id].spec === spec));
-  let current = optimizeForSquad(account, opts);
+  opts = { ...opts, cache: opts.cache || new Map() };
+  let current = optimizeForSquad(account, { ...opts, shake: 2 });
   const lockedMachines = new Set(Object.values(opts.locked || {}));
   const seen = new Set();
 
@@ -824,7 +870,7 @@ function optimize(account, opts = {}) {
         candidateSquad[i] = added.id;
         const candidateMachines = candidateSquad.map(id => machines.find(m => m.id === id));
         if (requiredSpecs.some(spec => !candidateMachines.some(m => WAR_MACHINES[m.id].spec === spec))) continue;
-        const candidate = optimizeForSquad(account, opts, candidateMachines);
+        const candidate = optimizeForSquad(account, { ...opts, shake: 2 }, candidateMachines);
         if (candidate.squadPower > (best?.squadPower ?? current.squadPower) + 1e-9)
           best = candidate;
       }
@@ -832,7 +878,9 @@ function optimize(account, opts = {}) {
     if (!best) break;
     current = best;
   }
-  return current;
+  // Polish the winning squad's crews with the full set of shake rounds.
+  const polished = optimizeForSquad(account, opts, current.squad.map(id => machines.find(m => m.id === id)));
+  return polished.squadPower > current.squadPower + 1e-9 ? polished : current;
 }
 
 const WMEngineAPI = {

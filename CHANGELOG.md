@@ -1,5 +1,9 @@
 ﻿# Changelog
 
+## Unreleased
+- **F4 planner finds the best crew (F4 min-max pass).** Checked against a live account, the planner's crew bonus, battle stats, power and arena power match the game to the digit. The crew optimizer could only swap heroes two at a time, so it never moved a hero onto a machine with a free seat and stopped short of the best setup (on the test account: 103,492 campaign power instead of 103,075, and 20,781 arena power instead of 20,710). It now also moves heroes between machines and to and from the bench, then shakes the result a few times and climbs again. Checked against every possible seating on 240 random rosters, it found the best one in 238 and came within 0.1% on the other two.
+- **F4 Auto is faster on big rosters.** Each machine and crew combination is now worked out once instead of thousands of times: a 30-hero roster went from about 8 seconds to about 1.3.
+
 ## 0.7.100 (2026-12-16)
 - **Map missions really are read without opening them (issue #23).** 0.7.99 read a running mission's time from its pin, but the pin hides that text while a mission runs, so every mission was still opened. The time left now comes from the game's own mission data. A running mission is opened only once it is finished or inside the free speed-up window, and the log says how many were left closed.
 - **Finished Oracle blessings stay closed (issue #23).** 0.7.99's max-level check did not catch them. A blessing whose preview shows it finished is now remembered and passed without opening, rechecked every 6 hours.
