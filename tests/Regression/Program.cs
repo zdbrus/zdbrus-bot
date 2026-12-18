@@ -51,6 +51,7 @@ internal static class Program
             Test("Stage Fallback separates lost bosses from wave timeouts (#6)", IssueEightTests.StageFallbackDecisions);
             Test("Tavern, Merchant and Library stay closed only while still short (#23)", CurrencyWaitTests.WaitsOnlyWhileShort);
         Test("stuck Town/Map/Guild buttons are reported once, after ten minutes, and their recovery", IssueEightTests.MenuButtonsStuck);
+        Test("currency counters are read from the game's data, like the bag (#23)", IssueEightTests.BagAnswersCurrencyCounters);
             Test("Stage Fallback times each wave at the highest stage by the game's wave counter (#12)", IssueEightTests.WaveTimeouts);
             Test("every boss press logs beaten or not, with Stage Fallback on or off", IssueEightTests.BossResults);
             Test("boss fights are followed to the end, the bot's presses and the game's own (#12)", IssueEightTests.BossFightsAreFollowedToTheEnd);

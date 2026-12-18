@@ -232,6 +232,7 @@ public static class BotManager
 
         _botRoutineHandle = MelonCoroutines.Start(BotSchedulerLoop());
         Logger.Info($"Started. Tasks loaded: {Tasks.Count(t => t.IsEnabled)}");
+        Logger.Info($"[Bag] Currencies from the game's data: {Bag.Summary()}.");
     }
 
     public static void Stop()

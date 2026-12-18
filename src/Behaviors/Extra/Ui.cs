@@ -297,7 +297,16 @@ internal static class Ui
     ///     Reads a plain count such as "2,665", "x5", "0/5" (the part before the slash) or "Level 8/40" (8).
     ///     Returns -1 when the text has no number. Abbreviated values ("1.9K") are expanded.
     /// </summary>
-    public static double NumberAt(string path) => Parse(Text(path));
+    /// <remarks>
+    ///     Currency counters ("currencyInteraction (X)/quantity") are answered from the game's currency data, the
+    ///     bag's Currencies tab, when it has that currency, so they are never misread from the screen (issue #23).
+    ///     A hidden counter still reads -1, as before.
+    /// </remarks>
+    public static double NumberAt(string path)
+    {
+        var text = Text(path);
+        return text.Length > 0 && Bag.TryCounter(path, out var amount) ? amount : Parse(text);
+    }
 
     public static double NumberOf(Transform t) => Parse(Text(t));
 
