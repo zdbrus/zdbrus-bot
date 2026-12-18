@@ -463,6 +463,12 @@ body{background:radial-gradient(1200px 600px at 70% -10%,rgba(244,197,77,.07),tr
       <div class="ledger-wrap"><table class="ledger adv" id="upgrades"></table></div>
       <button class="more-btn" id="lvl-more" type="button" hidden></button>
       <div class="adv-h"><h3>Blueprints</h3><span class="note">Each level adds 5% to one stat · costs 100 + 5 × its current level</span></div>
+      <div class="inline">
+        <label class="field"><span class="label">Spend blueprints on</span><select id="bp-goal" aria-label="Blueprint goal">
+          <option value="role">Each machine's job (saves blueprints)</option>
+          <option value="power">Highest power number</option>
+        </select></label>
+      </div>
       <div class="ledger-wrap"><table class="ledger adv" id="bp-upgrades"></table></div>
       <button class="more-btn" id="bp-more" type="button" hidden></button>
       <p class="note">Sorted best value first, for the mode picked at the top (Campaign or Arena), with each machine's current crew. Levels and blueprints use different resources, so they're ranked separately. Screws, cogs and metal belong to each machine, so the level table shows whether that machine has enough. ~ means the machine's XP isn't known and the planner assumes it's at the start of its level. Hover any number for details and where to get more. This advisor only reads; to let the bot spend, use Battle → War Machines in the bot menu.</p>
@@ -1876,6 +1882,13 @@ async function sendCrystals(request) {
 }
 
 // Squad machines first, then the rest; within each group, most power per upgrade (or per 100 blueprints) first.
+// Blueprints are scarce for most players, so by default they go where each machine does its job. Enemies hit the
+// front machine first, so a damage machine's health mostly sits unused while the tank lives: it raises the power
+// number without winning fights. Healers heal from their damage. Tanks get health and armor, whichever adds more.
+// "Highest power number" ranks every stat by the power it adds, for players with plenty of blueprints.
+const BP_JOB = { damage: ['damage'], healer: ['damage'], tank: ['health', 'armor'] };
+const bpGoal = () => (S.bpGoal === 'power' ? 'power' : 'role');
+const bpForJob = (id, attr) => bpGoal() === 'power' || BP_JOB[E.WAR_MACHINES[id].spec].includes(attr);
 function machineUpgradeOptions() {
   const acct = account(), levels = [], blueprints = [];
   const crewFor = (wm) => (S.squad.includes(wm.id) ? (S.crews[wm.id] || []) : (wm.gameCrew || [])).map(heroById).filter(Boolean);
@@ -1889,6 +1902,7 @@ function machineUpgradeOptions() {
     for (const attr of E.ATTRS) {
       const lv = wm.blueprints?.[attr] || 0;
       if (lv >= bpCap) continue;
+      if (!bpForJob(wm.id, attr)) continue;
       const g = score({ ...wm, blueprints: { ...wm.blueprints, [attr]: lv + 1 } }, crew) - current;
       const cost = blueprintUpgradeCost(lv);
       if (g > 0) blueprints.push({ wm, name, inSquad, attr, lv, cap: bpCap, cost, gain: g, per: g / cost * 100 });
@@ -2025,7 +2039,7 @@ function renderPicks(levels, bps) {
     tiles.push(tipped(el('div', { class: 'pick', tabindex: '0' }, el('strong', {}, 'Level up ', el('b', {}, pick.name), ' ', tierBadge(id, 'pick-lv')), ...lines), 'pick-level', () => levelTip(wmById(id))));
   }
   const b = bps[0];
-  if (!b) tiles.push(el('div', { class: 'pick bp' }, el('strong', {}, 'No blueprint upgrades'), el('span', { class: 'sub' }, 'Every stat is at its cap. Level machines to raise the caps.')));
+  if (!b) tiles.push(el('div', { class: 'pick bp' }, el('strong', {}, 'No blueprint upgrades'), el('span', { class: 'sub' }, (bpGoal() === 'role' ? 'Every stat your machines use for their job is at its cap.' : 'Every stat is at its cap.') + ' Level machines to raise the caps.')));
   else {
     const have = haveOf('blueprints'), id = b.wm.id, attr = b.attr;
     tiles.push(tipped(el('div', { class: 'pick bp', tabindex: '0' },
@@ -2061,7 +2075,7 @@ function renderLevelTable(rows) {
 function renderBpTable(rows) {
   const t = $('#bp-upgrades'), have = haveOf('blueprints');
   moreButton($('#bp-more'), 'bp', rows.length);
-  if (!rows.length) { t.replaceChildren(el('tbody', {}, el('tr', {}, el('td', { class: 'l' }, 'No blueprint upgrades to rank. Every stat is at its cap; level machines to raise the caps.')))); return; }
+  if (!rows.length) { t.replaceChildren(el('tbody', {}, el('tr', {}, el('td', { class: 'l' }, 'No blueprint upgrades to rank. ' + (bpGoal() === 'role' ? 'Every stat your machines use for their job is at its cap' : 'Every stat is at its cap') + '; level machines to raise the caps.')))); return; }
   const shown = advShow.bp ? rows : rows.slice(0, ADV_TOP);
   t.replaceChildren(
     el('thead', {}, el('tr', {}, advTh('#'), advTh('Machine', null, 'l'), advTh('Stat', null, 'l'), advTh('Level', 'h-bp-level'), advTh('Blueprints', 'h-bp-cost'),
@@ -2319,6 +2333,8 @@ $('#apply').onclick = () => applyToGame();
 $('#spend').onclick = spendForMe;
 $('#soul-spend').onclick = soulSpendForMe;
 $('#crystal-goal').onchange = renderCrystals;
+$('#bp-goal').value = bpGoal();
+$('#bp-goal').onchange = (e) => { S.bpGoal = e.target.value; save(); render(); };
 $('#crystal-target').onchange = renderCrystals;
 $('#crystal-budget').oninput = () => { $('#crystal-spend').disabled = !crystalCanSpend(); };
 $('#crystal-spend').onclick = prepareCrystals;
