@@ -57,6 +57,9 @@ public abstract class BotTask
     /// <summary>Set by F2 RUN: the scheduler picks this task before lit bubbles and priorities. Cleared when it runs.</summary>
     internal bool RunNowRequested { get; set; }
 
+    /// <summary>True while a run started by F2 RUN is executing, so a task can open its screen even when nothing is due.</summary>
+    internal bool RunningFromRunNow { get; set; }
+
     internal virtual IEnumerable<KeyValuePair<string, DateTime>> RetryDeadlines
         => Array.Empty<KeyValuePair<string, DateTime>>();
 

@@ -117,11 +117,7 @@ internal static class IssueEightTests
             "A slow climb ignored Stages To Fall Back.");
     }
 
-    /// <summary>
-    ///     Odin's 0.7.96 log (issue #23): after a fallback the stage farmed its last wave, quick clears kept the same
-    ///     wave number, and a wave stuck for minutes was never timed. With the wave-cleared count each clear restarts
-    ///     the clock, and a stuck farmed wave times out.
-    /// </summary>
+    /// <summary>Currency counters on screen are answered from the game's currency data, like the bag (issue #23).</summary>
     public static void BagAnswersCurrencyCounters()
     {
         var currencies = Il2Cpp.GameInitialize.HandlerLoader.currencyHandler.currencies;
@@ -144,6 +140,11 @@ internal static class IssueEightTests
         }
     }
 
+    /// <summary>
+    ///     Odin's 0.7.96 log (issue #23): after a fallback the stage farmed its last wave, quick clears kept the same
+    ///     wave number, and a wave stuck for minutes was never timed. With the wave-cleared count each clear restarts
+    ///     the clock, and a stuck farmed wave times out.
+    /// </summary>
     public static void FarmedWavesAreTimedByClears()
     {
         var now = new DateTime(2026, 12, 14, 3, 36, 0);

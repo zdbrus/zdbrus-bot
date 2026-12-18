@@ -466,9 +466,11 @@ public static class BotManager
                     // because Logger.Debug filters the write but not the cost of building the output.
                     var stopwatch = Logger.IsDebugEnabled ? Stopwatch.StartNew() : null;
 
+                    readyTask.RunningFromRunNow = readyTask.RunNowRequested;
                     readyTask.RunNowRequested = false;
                     var fromBubble = readyTask == notificationTask;
                     yield return RunSafe(readyTask.Execute(), $"Task {readyTask.SectionTitle}");
+                    readyTask.RunningFromRunNow = false;
                     ReleaseTask(readyTask);
                     readyTask.LastRunTime = DateTime.Now;
                     // A bubble that is still lit right after its task ran (nothing it could do) waits a little

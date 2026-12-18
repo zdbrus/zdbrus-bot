@@ -15,14 +15,20 @@ internal sealed class ScarabAutoPlay : IDisposable
     private readonly Func<bool> _enabled;
     private readonly Func<bool> _allowPharaoh;
     private readonly Func<bool> _vaultReady;
+    private readonly Func<bool> _beastReady;
     private NativeAutoPlay _run;
     public bool ResumeSoon { get; private set; }
 
     /// <summary>A spin brought enough ancient coins to open Pharaoh's Vault, so the spins paused for it.</summary>
     public bool VaultReady { get; private set; }
 
-    public ScarabAutoPlay(Func<bool> enabled, Func<bool> allowPharaoh, Func<bool> vaultReady = null)
+    /// <summary>A spin completed the sigils, so the spins paused for the beast to be released.</summary>
+    public bool BeastReady { get; private set; }
+
+    public ScarabAutoPlay(Func<bool> enabled, Func<bool> allowPharaoh, Func<bool> vaultReady = null,
+        Func<bool> beastReady = null)
     {
+        _beastReady = beastReady;
         _enabled = enabled;
         _allowPharaoh = allowPharaoh;
         _vaultReady = vaultReady;
@@ -156,6 +162,14 @@ internal sealed class ScarabAutoPlay : IDisposable
                 if (!settled)
                 {
                     Logger.Warning("[Scarab] The x1 spin did not finish in time; stopping further spins.");
+                    break;
+                }
+
+                // Issue #23: a spin that completes the sigils pauses for the beast to be released.
+                if (_beastReady != null && _beastReady())
+                {
+                    Logger.Info("[Scarab] All sigils collected; releasing the beast before the next spin.");
+                    BeastReady = true;
                     break;
                 }
 

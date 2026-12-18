@@ -75,7 +75,7 @@ Talents: leave **Talents To Buy** on Recommended and the bot follows a proven ta
 | Area | Automated |
 |------|-----------|
 | **Daily** | Daily rewards, check-in, free shop items, free Mystery Box, mail rewards, daily and weekly quests, battle pass free rewards (skips empty-track scans), opens eligible chests and free Mystery Boxes (keeps the ones you choose) |
-| **Town** | Firestone and meteorite research (your priority order, or an exact Research Plan of spots and levels), alchemist, Oracle rituals and blessings (only the blessings you tick, by priority or kept level with each other), engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, emblem chests, or only the best chest), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
+| **Town** | Firestone and meteorite research (your priority order, or an exact Research Plan of spots and levels), alchemist, Oracle rituals and blessings (only the blessings you tick, by priority or kept level with each other), engineer tools, guardian training and enlightenment, exotic merchant (sell, upgrades, gear, jewel and celestial emblem chests, or only the best chest), tavern (beer to tokens, cards), Scarab's game, Pharaoh's vault and milestones |
 | **Guild** | Expeditions, free pickaxes, guild crystal, Chaos Rift (collects the last boss reward from mail, buys supplies, does the holy upgrades and Forbidden Knowledge, then hits last; eclipse stones, tomes and the guardians you choose are settings), personal tree, hero awakening, forbidden knowledge |
 | **Map** | Map missions (claims, free speedups, skips when every squad is busy; shortest first, longest first, or keep a few long missions running and fill the rest shortest first), Warfront loot, Liberation missions once a day after reset (Easy 1 star, Normal 2 stars, both, current, or every unlocked difficulty), Dungeon missions once a day after reset |
 | **Battle** | Arena (chooses the lowest readable opponent power within your limit and verifies the preview), war machine levels and blueprints for any machines you pick or your active squad, switches to your arena squad for arena fights and back, clicks coal miners and double-beer dragons the moment they appear |
@@ -147,14 +147,18 @@ is left untouched. After a confirmed reset, it waits briefly for the completion 
 Scarab uses Noble's tokens by default. Enable **Use Pharaoh's Tokens** in its task settings to allow
 those tokens too. It presses one x1 spin at a time, checks each native spin against those permissions,
 verifies token use before continuing, and never buys tokens or spends gems. With no tokens to use (and
-no ancient coins when it opens the vault) it does not open the Tavern at all.
+no ancient coins when it opens the vault) it does not open the Tavern at all. With every sigil collected
+it presses **Release** to get the beast (**Release Beasts**, on by default), then spins on.
+The Tavern, the Exotic Merchant and Meteorite Research also stay closed while your beer, exotic coins,
+emblems or meteorites are still short of what their last visit needed (price plus any reserve).
 **Scarab Milestones** also claims the repeat reward after milestone 20. It checks the vault before
 leaving if either the separate **Pharaoh's Vault** task or the Scarab task and its **Open Pharaoh's Vault**
 setting are on. With both off, it keeps the coins.
 
 Under **F1 > Guild > Awaken Heroes**, choose **Awaken Amount**: x1, x2, x5, x10 or x20 (default x1).
-Awakening uses **Auto** until another selected batch is unaffordable; it does not drop to a smaller
-amount or buy Arcane Crystals. Both Auto activities stop when finished or when the bot stops.
+Awakening uses **Auto** until another selected batch is unaffordable. An amount you have not unlocked
+yet falls back to the next smaller one. Turn on **Use All Crystals** to go on with smaller batches until
+none is affordable. It never buys Arcane Crystals. Both Auto activities stop when finished or when the bot stops.
 Large balances may be split across visits to respect **Max Task Runtime**.
 
 Compatible tasks in the same town or guild reuse that hub, while still closing finished activities
@@ -240,7 +244,7 @@ damage, health, and armor blueprints.
 
 Press **F4** in game and your browser opens the planner at `http://localhost:5577`. It reads your real war machines, crews, heroes and jewels from the game every few seconds.
 
-- **Auto-build squad** picks up to 5 machines and crews for campaign or arena power together, so a machine can make the squad because of the heroes it benefits from. It includes a tank and a healer whenever you own them, and each hero is used once.
+- **Auto-build squad** picks up to 5 machines and crews for campaign or arena power together, so a machine can make the squad because of the heroes it benefits from. It includes a tank and a healer whenever you own them, and each hero is used once. Checked against every possible seating, it finds the best crew (238 of 240 random test rosters exactly, the rest within 0.1%).
 - **Drag heroes** between machines; the bench shows how much power each hero would add to the selected machine.
 - **Game check** compares every number with the game's own, so you can trust the math.
 - **Campaign target** shows the power a mission needs and the furthest mission your squad covers.
@@ -250,9 +254,10 @@ Press **F4** in game and your browser opens the planner at `http://localhost:557
 - Only heroes you have unlocked are used. It only saves when the squad on screen matches the plan, so a half-done change never replaces a working squad.
 - **Hero faces** come from your own game (open Engineer > Select crew once).
 - **Plan upgrades** by editing levels, rarities, blueprints or jewels.
-- **Upgrade advisor** shows the best machine to level and the best blueprint to buy for the selected mode, then ranks every machine level and blueprint by power gained per expedition token or blueprint. Levels count the real workshop upgrades from the machine's current XP and check that machine's own screws, cogs and metal. It is read-only.
+- **Upgrade advisor** shows the best machine to level and the best blueprint to buy for the selected mode, then ranks every machine level and blueprint by power gained per expedition token or blueprint. Levels count the real workshop upgrades from the machine's current XP and check that machine's own screws, cogs and metal. **Spend blueprints on** picks **Each machine's job** (default: damage machines and healers get damage, tanks get health and armor) or **Highest power number**. Blueprint caps come from the game.
+- **Blueprint milestones**: every 5 blueprint levels on a machine, any stat, multiply that machine's bonus to your main game by 1.3 (all hero and guardian attributes, gold, or firestones). The advisor lists each machine's bonus now and the cheapest blueprints to its next milestone. It is read-only.
 - **Tooltips**: hover over a number or label, or tap its **?**, to see what it means, what it costs and where to get more.
-- **Ethereal shard advisor** ranks the next jewel enchant for every hero in your squad by war machine power per shard. **Spend for me** does those enchants for you within a shard budget.
+- **Ethereal shard advisor** ranks the next jewel enchant for every hero in your squad by war machine power per shard, using the game's own enchant prices and effects. **Spend for me** does those enchants for you within a shard budget.
 - **Void Crystal advisor** defaults to **Balanced gear - rings first**: spread upgrades across your roster by next-enchant cost, favoring rings until they cost 4 times as much as other gear, including relics and bracers (Wrist), then let the cheaper gear catch up. This is a cost-balancing rule, not equal levels or a predicted stat gain. Selecting one hero limits balanced upgrades to their gear. Damage, health, armor, gold and gear power remain separate goals; stat goals estimate each next enchant's boost using live gear and party stats. Gear power is for gear-tier and mission unlocks. **Spend for me** follows the selected goal, requires a budget and confirmation, re-ranks the best affordable upgrade before each click and verifies the exact crystal debit and level change. **Stop spending** cancels further purchases; each request is limited to 40 enchants. It never buys crystals, unlocks gear tiers or spends another currency. These are hero upgrades, not war-machine upgrades.
 - **War machine tier list** ranks every machine S to C for long-term investment (from community guides), marks a goal squad to work toward, and puts a tier badge on each machine across the planner. Hover a badge for why it's ranked there and what to spend on it. Auto-build still picks by today's numbers.
 

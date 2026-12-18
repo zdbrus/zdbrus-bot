@@ -139,7 +139,12 @@ public class MagicQuartersTask : BotTask
     }
 
 
-    private static double Balance() => Bag.Amount(Il2Cpp.CurrencyCode.StrangeDust);
+    private static double Balance()
+    {
+        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
+        return currencies != null && currencies.TryGetValue(Il2Cpp.CurrencyCode.StrangeDust, out var currency) &&
+               currency != null ? currency.amount : double.NaN;
+    }
 
     private int GetGuardianIndex()
     {

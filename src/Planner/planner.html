@@ -463,8 +463,16 @@ body{background:radial-gradient(1200px 600px at 70% -10%,rgba(244,197,77,.07),tr
       <div class="ledger-wrap"><table class="ledger adv" id="upgrades"></table></div>
       <button class="more-btn" id="lvl-more" type="button" hidden></button>
       <div class="adv-h"><h3>Blueprints</h3><span class="note">Each level adds 5% to one stat · costs 100 + 5 × its current level</span></div>
+      <div class="inline">
+        <label class="field"><span class="label">Spend blueprints on</span><select id="bp-goal" aria-label="Blueprint goal">
+          <option value="role">Each machine's job (saves blueprints)</option>
+          <option value="power">Highest power number</option>
+        </select></label>
+      </div>
       <div class="ledger-wrap"><table class="ledger adv" id="bp-upgrades"></table></div>
       <button class="more-btn" id="bp-more" type="button" hidden></button>
+      <div class="adv-h"><h3>Blueprint milestones</h3><span class="note">Every 5 blueprint levels on a machine, any stat, multiply its bonus to your main game by 1.3</span></div>
+      <div class="ledger-wrap"><table class="ledger adv" id="bp-milestones"></table></div>
       <p class="note">Sorted best value first, for the mode picked at the top (Campaign or Arena), with each machine's current crew. Levels and blueprints use different resources, so they're ranked separately. Screws, cogs and metal belong to each machine, so the level table shows whether that machine has enough. ~ means the machine's XP isn't known and the planner assumes it's at the start of its level. Hover any number for details and where to get more. This advisor only reads; to let the bot spend, use Battle → War Machines in the bot menu.</p>
     </div>
   </section>
@@ -604,9 +612,24 @@ function artifactBonus(artifacts, attr) {
 // rarity index: 0 none, 1 Common .. 9 Celestial. Rarity effect 200% at Common, doubling.
 const JEWEL_RARITIES = ['None', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Titan', 'Angel', 'Celestial'];
 const JEWEL_MAX_LEVEL = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18];
-// Level effect (as fraction). Levels 0-16 from wiki. 17-18 INFERRED (pattern x1.5 / x1.333 continues).
-const JEWEL_LEVEL_EFFECT = [0, 1.5, 2, 3, 4, 6, 8, 12, 16, 22, 32, 48, 64, 96, 128, 192, 256, 384, 512];
-const JEWEL_LEVEL_INFERRED_FROM = 17;
+// Enchant level effect (as fraction), read from the game's own JewelHandler table on 2026-12-17. Level 9 is 24, not
+// the 22 an older copy had. When the bot sends the game's table, setJewelTable() replaces these with it.
+const JEWEL_LEVEL_EFFECT = [0, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512];
+const JEWEL_RARITY_EFFECT = [0, 2, 4, 8, 16, 32, 64, 128, 256, 512];
+const JEWEL_LEVEL_INFERRED_FROM = Infinity; // every level is now the game's own number
+// Shards for the next enchant by jewel tier and current level, from the game when the bot sends it.
+const JEWEL_COST = {};
+function setJewelTable(t) {
+  if (!t) return;
+  for (const [tier, row] of Object.entries(t.cost || {})) {
+    const out = {};
+    for (const [lv, v] of Object.entries(row || {})) if (Number.isFinite(v) && v > 0) out[+lv] = v;
+    if (Object.keys(out).length) JEWEL_COST[+tier] = out;
+  }
+  for (const [k, v] of Object.entries(t.enchant || {})) if (Number.isFinite(v) && JEWEL_LEVEL_EFFECT[+k] !== undefined) JEWEL_LEVEL_EFFECT[+k] = v;
+  const r = t.rarity && (t.rarity.ankh || Object.values(t.rarity)[0]);
+  for (const [k, v] of Object.entries(r || {})) if (Number.isFinite(v) && JEWEL_RARITY_EFFECT[+k] !== undefined) JEWEL_RARITY_EFFECT[+k] = v;
+}
 const JEWEL_TYPES = {
   ankh:     { tier: 1, damage: 1, health: 0, armor: 0 },
   rune:     { tier: 1, damage: 0, health: 1, armor: 0 },
@@ -618,7 +641,7 @@ const JEWEL_TYPES = {
 function jewelEffect(rarity, level) {
   if (!rarity) return 0;
   const lvl = Math.min(level || 0, JEWEL_MAX_LEVEL[rarity]);
-  return 2 * Math.pow(2, rarity - 1) + JEWEL_LEVEL_EFFECT[lvl];
+  return JEWEL_RARITY_EFFECT[rarity] + JEWEL_LEVEL_EFFECT[lvl];
 }
 
 // ---- Crew ----
@@ -694,13 +717,13 @@ function enemyStats(difficulty, mission, step = 3) {
   const m = DIFFICULTY[difficulty] * Math.pow(1.2, mission - 1) * Math.pow(step, Math.floor((mission - 1) / 10));
   return { damage: ENEMY_BASE.damage * m, health: ENEMY_BASE.health * m, armor: ENEMY_BASE.armor * m };
 }
+// Patch 9.1.4: the recommended power is the full power of the 5 enemies you fight, with the same x3 step every 10
+// missions as their stats. The old 80% (30% and 50% on early Easy missions) and x2 step are gone. Checked against
+// the game's own list for all 6 difficulties and 90 missions on 2026-12-17. The game's list is used when the bot sends it.
 function requiredPower(difficulty, mission) {
-  const e = enemyStats(difficulty, mission, 2);
+  const e = enemyStats(difficulty, mission);
   const enemyPower = 5 * power(e);
-  let pct = 0.8;
-  if (difficulty === 'easy' && mission <= 10) pct = 0.3;
-  else if (difficulty === 'easy' && mission <= 30) pct = 0.5;
-  return Math.floor((enemyPower * pct) / 100) * 100;
+  return Math.floor(enemyPower / 100) * 100;
 }
 
 const cloneCrews = (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.slice()]));
@@ -713,18 +736,27 @@ function optimizeForSquad(account, opts = {}, fixedSquad = null) {
   const cap = account.crewSlots || maxCrew(account.engineerLevel);
   const squadSize = Math.min(5, machines.length);
   const locked = opts.locked || {}; // { heroId: machineId }
-  const machinePower = (wm, crew) => {
-    const stats = machineStats(wm, account, crew);
-    return opts.mode === 'arena' ? stats.arenaPower : stats.battlePower;
+  const heroOf = new Map(heroes.map(h => [h.id, h]));
+  // A machine's power depends only on the machine and the set of heroes on it, so each combination is worked out
+  // once per optimize() call. The search below tries thousands of moves that mostly repeat combinations.
+  const cache = opts.cache || new Map();
+  const powerOf = (wm, ids) => {
+    const key = wm.id + '|' + ids.map(String).sort().join('.');
+    let p = cache.get(key);
+    if (p === undefined) {
+      const stats = machineStats(wm, account, ids.map(id => heroOf.get(id)));
+      p = opts.mode === 'arena' ? stats.arenaPower : stats.battlePower;
+      cache.set(key, p);
+    }
+    return p;
   };
+  const machinePower = (wm, crew) => powerOf(wm, crew.map(h => h.id));
 
-  const score = (assign) => {
+  const score = (assign, withDetail = false) => {
     let total = 0; const detail = [];
     for (const wm of assign.squad) {
-      const crew = assign.crews[wm.id].map(id => heroes.find(h => h.id === id));
-      const st = machineStats(wm, account, crew);
-      total += opts.mode === 'arena' ? st.arenaPower : st.battlePower;
-      detail.push(st);
+      total += powerOf(wm, assign.crews[wm.id]);
+      if (withDetail) detail.push(machineStats(wm, account, assign.crews[wm.id].map(id => heroOf.get(id))));
     }
     return { total, detail };
   };
@@ -769,34 +801,70 @@ function optimizeForSquad(account, opts = {}, fixedSquad = null) {
     if (best) { crews[best.wm].push(best.h); used.add(best.h); improved = true; }
   }
 
-  // 3. hill climb: swap heroes between machines / with the bench
-  let state = { squad, crews };
-  let cur = score(state).total;
-  const bench = () => heroes.filter(h => !Object.values(state.crews).flat().includes(h.id)).map(h => h.id);
-  for (let iter = 0; iter < 50; iter++) {
-    let bestMove = null;
-    const ids = squad.map(w => w.id);
-    for (let a = 0; a < ids.length; a++) for (const ha of state.crews[ids[a]]) {
-      if (locked[ha]) continue;
-      for (let b = a + 1; b < ids.length; b++) for (const hb of state.crews[ids[b]]) {
-        if (locked[hb]) continue;
-        const t = cloneCrews(state.crews);
-        t[ids[a]] = t[ids[a]].map(x => x === ha ? hb : x);
-        t[ids[b]] = t[ids[b]].map(x => x === hb ? ha : x);
+  // 3. hill climb: swap heroes between machines or with the bench, and move a hero to a machine with a free seat
+  //    (swaps alone get stuck when one machine should end up with more crew than another).
+  const climb = (start) => {
+    let state = start, cur = score(state).total;
+    const bench = () => heroes.filter(h => !Object.values(state.crews).flat().includes(h.id)).map(h => h.id);
+    for (let iter = 0; iter < 200; iter++) {
+      let bestMove = null;
+      const ids = squad.map(w => w.id), benched = bench();
+      const consider = (t) => {
         const s = score({ squad, crews: t }).total;
         if (s > cur + 1e-9 && (!bestMove || s > bestMove.s)) bestMove = { s, t };
+      };
+      for (let a = 0; a < ids.length; a++) for (const ha of state.crews[ids[a]]) {
+        if (locked[ha]) continue;
+        for (let b = a + 1; b < ids.length; b++) for (const hb of state.crews[ids[b]]) {
+          if (locked[hb]) continue;
+          const t = cloneCrews(state.crews);
+          t[ids[a]] = t[ids[a]].map(x => x === ha ? hb : x);
+          t[ids[b]] = t[ids[b]].map(x => x === hb ? ha : x);
+          consider(t);
+        }
+        for (let b = 0; b < ids.length; b++) {
+          if (b === a || state.crews[ids[b]].length >= cap) continue;
+          const t = cloneCrews(state.crews);
+          t[ids[a]] = t[ids[a]].filter(x => x !== ha);
+          t[ids[b]].push(ha);
+          consider(t);
+        }
+        for (const hb of benched) {
+          const t = cloneCrews(state.crews);
+          t[ids[a]] = t[ids[a]].map(x => x === ha ? hb : x);
+          consider(t);
+        }
       }
-      for (const hb of bench()) {
+      for (const id of ids) if (state.crews[id].length < cap) for (const hb of benched) {
         const t = cloneCrews(state.crews);
-        t[ids[a]] = t[ids[a]].map(x => x === ha ? hb : x);
-        const s = score({ squad, crews: t }).total;
-        if (s > cur + 1e-9 && (!bestMove || s > bestMove.s)) bestMove = { s, t };
+        t[id].push(hb);
+        consider(t);
       }
+      if (!bestMove) break;
+      state = { squad, crews: bestMove.t }; cur = bestMove.s;
     }
-    if (!bestMove) break;
-    state = { squad, crews: bestMove.t }; cur = bestMove.s;
+    return { state, cur };
+  };
+  let { state, cur } = climb({ squad, crews });
+
+  // 4. shake and climb again: move a few random unlocked heroes to random seats or the bench and keep the result
+  //    only if it beats the best so far. Seeded, so the same roster always gives the same answer.
+  let seed = 12345;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
+  const free = heroes.map(h => h.id).filter(id => !locked[id]);
+  for (let round = 0; round < (opts.shake ?? 30) && free.length; round++) {
+    const t = cloneCrews(state.crews);
+    for (let k = 0; k < 3; k++) {
+      const hid = free[rnd(free.length)];
+      for (const id of Object.keys(t)) t[id] = t[id].filter(x => x !== hid);
+      const open = squad.map(w => w.id).filter(id => t[id].length < cap);
+      const dest = rnd(open.length + 1);
+      if (dest < open.length) t[open[dest]].push(hid);
+    }
+    const next = climb({ squad, crews: t });
+    if (next.cur > cur + 1e-9) { state = next.state; cur = next.cur; }
   }
-  const result = score(state);
+  const result = score(state, true);
   return { squad: squad.map(w => w.id), crews: state.crews, squadPower: result.total, machines: result.detail };
 }
 
@@ -806,7 +874,8 @@ function optimize(account, opts = {}) {
   const machines = account.machines.filter(m => m.owned !== false);
   const requiredSpecs = (opts.requireTank ? [SPEC.TANK, SPEC.HEALER] : [SPEC.HEALER])
     .filter(spec => machines.some(m => WAR_MACHINES[m.id].spec === spec));
-  let current = optimizeForSquad(account, opts);
+  opts = { ...opts, cache: opts.cache || new Map() };
+  let current = optimizeForSquad(account, { ...opts, shake: 2 });
   const lockedMachines = new Set(Object.values(opts.locked || {}));
   const seen = new Set();
 
@@ -824,7 +893,7 @@ function optimize(account, opts = {}) {
         candidateSquad[i] = added.id;
         const candidateMachines = candidateSquad.map(id => machines.find(m => m.id === id));
         if (requiredSpecs.some(spec => !candidateMachines.some(m => WAR_MACHINES[m.id].spec === spec))) continue;
-        const candidate = optimizeForSquad(account, opts, candidateMachines);
+        const candidate = optimizeForSquad(account, { ...opts, shake: 2 }, candidateMachines);
         if (candidate.squadPower > (best?.squadPower ?? current.squadPower) + 1e-9)
           best = candidate;
       }
@@ -832,11 +901,14 @@ function optimize(account, opts = {}) {
     if (!best) break;
     current = best;
   }
-  return current;
+  // Polish the winning squad's crews with the full set of shake rounds.
+  const polished = optimizeForSquad(account, opts, current.squad.map(id => machines.find(m => m.id === id)));
+  return polished.squadPower > current.squadPower + 1e-9 ? polished : current;
 }
 
 const WMEngineAPI = {
   WAR_MACHINES, SPEC, ATTRS, JEWEL_TYPES, JEWEL_RARITIES, JEWEL_MAX_LEVEL, JEWEL_LEVEL_EFFECT, JEWEL_LEVEL_INFERRED_FROM,
+  JEWEL_RARITY_EFFECT, JEWEL_COST, setJewelTable,
   ARTIFACT_RARITIES, DIFFICULTY,
   levelBonus, engineerBonus, blueprintBonus, rarityBonus, sacredCardBonus, mechanicalFury, overdrive, blueprintCap,
   milestoneEffect, artifactBonus, jewelEffect, crewMemberBonus, crewBonus, maxCrew, machineStats, arenaAttribute,
@@ -961,6 +1033,7 @@ const SPEC_OF = { Damage: 'damage', Tank: 'tank', Healer: 'healer' };
 
 // Build planner state from the game snapshot plus any edits made in the planner.
 function applyGame(g) {
+  E.setJewelTable(g.jewelTable);
   const prevSquad = S.squad, prevCrews = S.crews, prevSel = S.selected, mode = S.mode, diff = S.difficulty, mission = S.mission;
   const machines = Object.keys(E.WAR_MACHINES).map(id => ({ id, owned: false, level: 1, rarity: 0, cardStars: 0, blueprints: { damage: 0, health: 0, armor: 0 } }));
   for (const m of g.machines) {
@@ -968,11 +1041,13 @@ function applyGame(g) {
     Object.assign(t, { owned: true, level: m.level, rarity: m.rarity, cardStars: m.sacredCards, inscriptions: m.lostInscriptions,
       blueprints: { damage: m.blueprints.damage || 0, health: m.blueprints.health || 0, armor: m.blueprints.armor || 0 },
       game: m.game, gameCrew: m.crew || [], gameLevel: m.level, xp: m.xp, xpVisual: m.xpVisual, xpForNext: m.xpForNext,
-      parts: m.components || null, favourite: m.favourite });
+      parts: m.components || null, favourite: m.favourite,
+      gameBp: { damage: m.blueprints.damage || 0, health: m.blueprints.health || 0, armor: m.blueprints.armor || 0 },
+      bpGame: m.blueprintGame || null, milestone: m.milestone || null });
   }
   const heroes = g.heroes.filter(h => h.owned).map(h => {
     const jewels = {};
-    for (const j of h.jewels) jewels[j.slot.toLowerCase()] = { rarity: j.rarity, level: j.level };
+    for (const j of h.jewels) jewels[j.slot.toLowerCase()] = { rarity: j.rarity, level: j.level, cost: j.cost, gameLevel: j.level };
     const o = O.heroes[h.id];
     return { id: h.id, name: h.code, soulstones: h.soulstones || [], spec: SPEC_OF[h.spec] || 'damage', jewels: o ? structuredClone(o.jewels) : jewels, gameJewels: jewels, game: h.game, edited: !!o };
   });
@@ -1274,16 +1349,20 @@ function tokenTip(wm) {
 }
 function bpTip(wm, attr) {
   const name = mName(wm), lv = wm.blueprints?.[attr] || 0, level = Math.max(1, Number(wm.level) || 1);
-  const capNow = E.blueprintCap(level), nextCapAt = 5 * (Math.floor(level / 5) + 1), cost = blueprintUpgradeCost(lv), atCap = lv >= capNow;
+  const capNow = bpCapOf(wm, attr), nextCapAt = 5 * (Math.floor(level / 5) + 1), cost = bpCostOf(wm, attr), atCap = lv >= capNow;
+  const ms = milestoneOf(wm);
   return { title: `${name} · ${attr} blueprint`,
-    body: `Each blueprint level adds 5% to ${name}'s ${attr}, stacking. The next one costs 100 + 5 × ${lv} = ${n0(cost)} blueprints.\n` +
+    body: `Each blueprint level adds 5% to ${name}'s ${attr}, stacking. The next one costs ${n0(cost)} blueprints` + (bpGameCost(wm, attr) != null ? ' (from the game).\n' : ` (100 + 5 × ${lv}).\n`) +
+      `Milestone: ${ms.total} blueprint levels on ${name}, ${ms.toNext} more to the next one, which multiplies ${ms.name} by 1.3. Any stat counts toward it.\n` +
       (atCap ? `It's at the cap of ${capNow}. Level ${name} to ${nextCapAt} to raise the cap to ${capNow + 5}.` : `The cap is ${capNow} for now, and goes up by 5 when ${name} reaches level ${nextCapAt}.`),
     facts: atCap ? [['Level', `${lv} (at cap)`]] : [['Level', `${lv} → ${lv + 1}`], ...needFacts(cost, haveOf('blueprints'))],
     howTitle: 'Where blueprints come from', how: WHERE.blueprints, foot: 'Blueprints are shared by all your machines.' };
 }
 function shardTip(r) {
   return { title: `${r.hero} · ${r.jewel} jewel`,
-    body: `Enchanting this jewel from level ${r.lv} to ${r.lv + 1} costs ${n0(r.cost)} ethereal shards${r.lv ? '' : ' (first enchant, estimated)'}. The cost doubles every level: 60, 120, 240, 480…`,
+    body: `Enchanting this jewel from level ${r.lv} to ${r.lv + 1} costs ${n0(r.cost)} ethereal shards` +
+      (r.est ? ' (estimated: the game\'s price list hasn\'t arrived yet).' : ' (the game\'s own price).') +
+      ' Talismans, necklaces and trinkets cost twice as much as ankhs, runes and idols.',
     facts: needFacts(r.cost, haveOf('etherealShards')), howTitle: 'Where shards come from', how: WHERE.shards };
 }
 function rarityTip(wm) {
@@ -1358,7 +1437,7 @@ const TIPS = {
   'h-bp-cost': { title: 'Blueprints', body: 'Cost of the next level: 100 + 5 × its current level. Blueprints are shared by all your machines.', howTitle: 'Where blueprints come from', how: WHERE.blueprints },
   'h-bp-gain': { title: 'Power gained', body: 'How much stronger the machine gets from one more blueprint level (+5% to that stat).' },
   'h-per-bp': { title: 'Per 100 blueprints', body: 'Power gained for every 100 blueprints spent. Bigger is better.' },
-  'h-shards': { title: 'Shards', body: 'Ethereal shards for the next enchant. The cost doubles every level: 60, 120, 240, 480… The first enchant of a jewel (~) is estimated at 30.', howTitle: 'Where shards come from', how: WHERE.shards },
+  'h-shards': { title: 'Shards', body: 'Ethereal shards for the next enchant, as the game prices it. Ankhs, runes and idols start at 30 and double each level up to level 7, then rise more slowly; talismans, necklaces and trinkets cost twice as much. ~ means the game\'s price list has not arrived yet and the cost is estimated.', howTitle: 'Where shards come from', how: WHERE.shards },
   'h-per-shards': { title: 'Per 100 shards', body: 'Squad power gained for every 100 shards spent. Bigger is better.' },
   'ed-cards': { title: 'Sacred card stars', body: '+5% per star, stacking.' },
 };
@@ -1594,7 +1673,16 @@ function renderLive() {
 
 // Next jewel enchant for every crew hero in the squad, ranked by squad power gained per shard.
 const JEWEL_NAME = { ankh: 'Damage', rune: 'Health', idol: 'Armor', talisman: 'Damage + health', necklace: 'Damage + armor', trinket: 'Health + armor' };
-const jewelCost = (level) => level >= 1 ? 60 * Math.pow(2, level - 1) : 30;
+// Price of the next enchant: the game's own price for that jewel while its level is the one the game reported, then
+// the game's table by tier, then the old rule (30, then 60 doubling) when the bot sent neither.
+const jewelCostKnown = (level, type, j) => (j && Number.isFinite(j.cost) && j.cost > 0 && j.gameLevel === level)
+  || !!E.JEWEL_COST[E.JEWEL_TYPES[type]?.tier]?.[level];
+const jewelCost = (level, type, j) => {
+  if (j && Number.isFinite(j.cost) && j.cost > 0 && j.gameLevel === level) return j.cost;
+  const row = E.JEWEL_COST[E.JEWEL_TYPES[type]?.tier];
+  if (row && row[level] > 0) return row[level];
+  return level >= 1 ? 60 * Math.pow(2, level - 1) : 30;
+};
 function shardOptions(total) {
   const out = [];
   const squadScore = () => S.squad.reduce((a, id) => a + scoreOf(statsFor(id)), 0);
@@ -1605,8 +1693,8 @@ function shardOptions(total) {
       const lv = j.level || 0;
       j.level = lv + 1;
       let gain = 0; try { gain = squadScore() - total; } finally { j.level = lv; }
-      const cost = jewelCost(lv);
-      if (gain > 0) out.push({ hid: h.id, type, j, hero: h.name, machine: E.WAR_MACHINES[id]?.name || id, jewel: JEWEL_NAME[type] || type, lv, cost, gain, per: gain / cost * 100 });
+      const cost = jewelCost(lv, type, h.gameJewels?.[type]), est = !jewelCostKnown(lv, type, h.gameJewels?.[type]);
+      if (gain > 0) out.push({ hid: h.id, type, j, est, hero: h.name, machine: E.WAR_MACHINES[id]?.name || id, jewel: JEWEL_NAME[type] || type, lv, cost, gain, per: gain / cost * 100 });
     }
   }
   return out.sort((a, b) => b.per - a.per);
@@ -1663,7 +1751,7 @@ function renderShards(total) {
       .map(([x, id]) => id ? tipped(el('th', { class: 'has-tip' }, x), id) : el('th', {}, x)))),
     el('tbody', {}, ...rows.map((r, i) => el('tr', {},
       el('td', {}, r.hero), el('td', {}, r.machine), el('td', {}, r.jewel), el('td', {}, r.lv + ' → ' + (r.lv + 1)),
-      el('td', {}, tipped(el('span', { class: 'has-tip', tabindex: '0' }, (r.lv ? '' : '~') + r.cost.toLocaleString()), `sh-${r.hid}-${r.type}`, () => shardTip(r))),
+      el('td', {}, tipped(el('span', { class: 'has-tip', tabindex: '0' }, (r.est ? '~' : '') + r.cost.toLocaleString()), `sh-${r.hid}-${r.type}`, () => shardTip(r))),
       el('td', {}, '+' + fmt(r.gain)),
       el('td', { class: i === 0 ? 'best' : '' }, '+' + fmt(r.per))))));
 }
@@ -1828,6 +1916,51 @@ async function sendCrystals(request) {
 }
 
 // Squad machines first, then the rest; within each group, most power per upgrade (or per 100 blueprints) first.
+// The game's own blueprint price and cap win over the formulas while the machine is as the game reported it
+// (a level or blueprint edited in the planner falls back to the formula, which matches the wiki).
+const bpLive = (wm, attr) => { const g = wm.bpGame && wm.bpGame[attr];
+  return g && wm.gameLevel === wm.level && (wm.blueprints?.[attr] || 0) === wm.gameBp?.[attr] ? g : null; };
+// The game fills in its price only once the blueprint screen has been opened, so 0 means "not known".
+const bpGameCost = (wm, attr) => { const g = bpLive(wm, attr); return g && fin(g.cost) && g.cost > 0 ? g.cost : null; };
+const bpCostOf = (wm, attr) => bpGameCost(wm, attr) ?? blueprintUpgradeCost(wm.blueprints?.[attr] || 0);
+const bpCapOf = (wm, attr) => { const g = bpLive(wm, attr);
+  return g && fin(g.cap) && g.cap > 0 ? g.cap : E.blueprintCap(Math.max(1, Number(wm.level) || 1)); };
+// Blueprint milestone: every 5 blueprint levels on a machine (all three stats together) multiply its milestone bonus
+// to the main game by 1.3 (checked against the game on 2026-12-17: Fortress at 30 levels = 1.3^6 = x4.83). The game's
+// three types are the wiki's All Attributes, Raining Gold and Firestone Finder ("Prestigious" in the game's data).
+const MILESTONE_TYPES = { AllAttributes: 'all hero and guardian attributes', RainingGold: 'gold earnings', Prestigious: 'firestones found' };
+const MILESTONE_NAME = (t) => MILESTONE_TYPES[t] || 'its milestone bonus';
+function milestoneOf(wm) {
+  const per = fin(wm.milestone?.per) && wm.milestone.per > 0 ? wm.milestone.per : 5;
+  const total = E.ATTRS.reduce((t, a) => t + (wm.blueprints?.[a] || 0), 0);
+  const reached = Math.floor(total / per);
+  return { per, total, reached, toNext: per - (total % per), now: Math.pow(1.3, reached), name: MILESTONE_NAME(wm.milestone?.type),
+    type: wm.milestone?.type || null };
+}
+// Cheapest way to the next milestone: any stat counts, so take the cheapest blueprint level each time, within the caps.
+function milestonePath(wm) {
+  const ms = milestoneOf(wm), lv = { ...wm.blueprints }, steps = [];
+  let cost = 0;
+  for (let i = 0; i < ms.toNext; i++) {
+    let best = null;
+    for (const a of E.ATTRS) {
+      const l = lv[a] || 0;
+      if (l >= bpCapOf(wm, a)) continue;
+      const c = blueprintUpgradeCost(l);
+      if (!best || c < best.c) best = { a, c };
+    }
+    if (!best) return { ...ms, reachable: false, cost, steps };
+    lv[best.a] = (lv[best.a] || 0) + 1; cost += best.c; steps.push(best.a);
+  }
+  return { ...ms, reachable: true, cost, steps };
+}
+// Blueprints are scarce for most players, so by default they go where each machine does its job. Enemies hit the
+// front machine first, so a damage machine's health mostly sits unused while the tank lives: it raises the power
+// number without winning fights. Healers heal from their damage. Tanks get health and armor, whichever adds more.
+// "Highest power number" ranks every stat by the power it adds, for players with plenty of blueprints.
+const BP_JOB = { damage: ['damage'], healer: ['damage'], tank: ['health', 'armor'] };
+const bpGoal = () => (S.bpGoal === 'power' ? 'power' : 'role');
+const bpForJob = (id, attr) => bpGoal() === 'power' || BP_JOB[E.WAR_MACHINES[id].spec].includes(attr);
 function machineUpgradeOptions() {
   const acct = account(), levels = [], blueprints = [];
   const crewFor = (wm) => (S.squad.includes(wm.id) ? (S.crews[wm.id] || []) : (wm.gameCrew || [])).map(heroById).filter(Boolean);
@@ -1837,13 +1970,14 @@ function machineUpgradeOptions() {
     const plan = levelPlan(wm);
     const gain = score({ ...wm, level: plan.level + 1 }, crew) - current;
     if (gain > 0) levels.push({ wm, name, inSquad, plan, gain, per: gain / plan.steps });
-    const bpCap = E.blueprintCap(plan.level);
+    const ms = milestoneOf(wm);
     for (const attr of E.ATTRS) {
-      const lv = wm.blueprints?.[attr] || 0;
+      const lv = wm.blueprints?.[attr] || 0, bpCap = bpCapOf(wm, attr);
       if (lv >= bpCap) continue;
+      if (!bpForJob(wm.id, attr)) continue;
       const g = score({ ...wm, blueprints: { ...wm.blueprints, [attr]: lv + 1 } }, crew) - current;
-      const cost = blueprintUpgradeCost(lv);
-      if (g > 0) blueprints.push({ wm, name, inSquad, attr, lv, cap: bpCap, cost, gain: g, per: g / cost * 100 });
+      const cost = bpCostOf(wm, attr);
+      if (g > 0) blueprints.push({ wm, name, inSquad, attr, lv, cap: bpCap, cost, gain: g, per: g / cost * 100, milestone: ms });
     }
   }
   const order = (a, b) => (b.inSquad - a.inSquad) || (b.per - a.per);
@@ -1977,7 +2111,7 @@ function renderPicks(levels, bps) {
     tiles.push(tipped(el('div', { class: 'pick', tabindex: '0' }, el('strong', {}, 'Level up ', el('b', {}, pick.name), ' ', tierBadge(id, 'pick-lv')), ...lines), 'pick-level', () => levelTip(wmById(id))));
   }
   const b = bps[0];
-  if (!b) tiles.push(el('div', { class: 'pick bp' }, el('strong', {}, 'No blueprint upgrades'), el('span', { class: 'sub' }, 'Every stat is at its cap. Level machines to raise the caps.')));
+  if (!b) tiles.push(el('div', { class: 'pick bp' }, el('strong', {}, 'No blueprint upgrades'), el('span', { class: 'sub' }, (bpGoal() === 'role' ? 'Every stat your machines use for their job is at its cap.' : 'Every stat is at its cap.') + ' Level machines to raise the caps.')));
   else {
     const have = haveOf('blueprints'), id = b.wm.id, attr = b.attr;
     tiles.push(tipped(el('div', { class: 'pick bp', tabindex: '0' },
@@ -2013,11 +2147,11 @@ function renderLevelTable(rows) {
 function renderBpTable(rows) {
   const t = $('#bp-upgrades'), have = haveOf('blueprints');
   moreButton($('#bp-more'), 'bp', rows.length);
-  if (!rows.length) { t.replaceChildren(el('tbody', {}, el('tr', {}, el('td', { class: 'l' }, 'No blueprint upgrades to rank. Every stat is at its cap; level machines to raise the caps.')))); return; }
+  if (!rows.length) { t.replaceChildren(el('tbody', {}, el('tr', {}, el('td', { class: 'l' }, 'No blueprint upgrades to rank. ' + (bpGoal() === 'role' ? 'Every stat your machines use for their job is at its cap' : 'Every stat is at its cap') + '; level machines to raise the caps.')))); return; }
   const shown = advShow.bp ? rows : rows.slice(0, ADV_TOP);
   t.replaceChildren(
     el('thead', {}, el('tr', {}, advTh('#'), advTh('Machine', null, 'l'), advTh('Stat', null, 'l'), advTh('Level', 'h-bp-level'), advTh('Blueprints', 'h-bp-cost'),
-      advTh('Power gained', 'h-bp-gain'), advTh('Per 100 blueprints', 'h-per-bp'))),
+      advTh('Power gained', 'h-bp-gain'), advTh('Per 100 blueprints', 'h-per-bp'), advTh('Milestone', null, 'l'))),
     el('tbody', {}, ...shown.map((r, i) => {
       const id = r.wm.id, attr = r.attr;
       const cost = tipped(el('span', { class: 'has-tip', tabindex: '0' }, n0(r.cost)), `bp-${id}-${attr}`, () => bpTip(wmById(id), attr));
@@ -2025,7 +2159,8 @@ function renderBpTable(rows) {
         el('td', {}, String(i + 1)), machineCell(r, 'bp-' + attr), el('td', { class: 'l' }, ATTR_NAME[attr]),
         el('td', {}, `${r.lv} → ${r.lv + 1}`, el('small', {}, 'cap ' + r.cap)),
         el('td', {}, cost, have != null && have < r.cost ? el('small', { class: 'short' }, 'short ' + n0(r.cost - have)) : null),
-        el('td', {}, '+' + fmt(r.gain)), el('td', { class: i === 0 ? 'best' : '' }, '+' + fmt(r.per)));
+        el('td', {}, '+' + fmt(r.gain)), el('td', { class: i === 0 ? 'best' : '' }, '+' + fmt(r.per)),
+        el('td', { class: 'l' }, r.milestone.toNext === 1 ? el('span', { class: 'ok' }, 'Reaches it: ×1.3 ' + r.milestone.name) : `${r.milestone.toNext} more`));
     })));
 }
 
@@ -2037,6 +2172,24 @@ function renderUpgradeAdvisor() {
   renderPicks(levels, blueprints);
   renderLevelTable(levels);
   renderBpTable(blueprints);
+  renderMilestones();
+}
+// One row per owned machine: its milestone bonus now and the cheapest blueprints to the next one.
+function renderMilestones() {
+  const t = $('#bp-milestones'), have = haveOf('blueprints');
+  const rows = S.machines.filter(m => m.owned).map(wm => ({ wm, p: milestonePath(wm) }))
+    .sort((a, b) => (b.p.reachable - a.p.reachable) || (a.p.cost - b.p.cost));
+  if (!rows.length) { t.replaceChildren(el('tbody', {}, el('tr', {}, el('td', { class: 'l' }, 'Own a war machine to see its milestones.')))); return; }
+  const stepsText = (steps) => E.ATTRS.filter(a => steps.includes(a)).map(a => `${ATTR_NAME[a].toLowerCase()} +${steps.filter(x => x === a).length}`).join(', ');
+  t.replaceChildren(
+    el('thead', {}, el('tr', {}, advTh('Machine', null, 'l'), advTh('Bonus', null, 'l'), advTh('Now'), advTh('Levels'), advTh('Cheapest way', null, 'l'), advTh('Blueprints'))),
+    el('tbody', {}, ...rows.map(({ wm, p }) => el('tr', {},
+      el('td', { class: 'l' }, mName(wm)),
+      el('td', { class: 'l' }, p.name),
+      el('td', {}, '×' + p.now.toFixed(2), el('small', {}, `${p.reached} reached`)),
+      el('td', {}, `${p.total} → ${p.total + p.toNext}`),
+      el('td', { class: 'l' }, p.reachable ? stepsText(p.steps) : 'Level the machine first: its stats are at the cap'),
+      el('td', {}, p.reachable ? n0(p.cost) : '-', p.reachable && have != null && have < p.cost ? el('small', { class: 'short' }, 'short ' + n0(p.cost - have)) : null)))));
 }
 
 function render() {
@@ -2157,7 +2310,7 @@ function renderLedger() {
   const wm = wmById(id); const st = statsFor(id); const base = E.WAR_MACHINES[id];
   $('#led-title').textContent = base.name + ' · math';
   const ed = $('#wm-edit'); ed.replaceChildren();
-  const bpCap = E.blueprintCap(wm.level);
+  const bpCap = Math.max(...E.ATTRS.map(a => bpCapOf(wm, a)));
   const num = (label, key, max, sub, tip) => {
     const inp = el('input', { type: 'number', min: 0, max, value: sub ? wm[key][sub] : wm[key], id: `ed-${key}${sub || ''}` });
     inp.addEventListener('change', () => { let v = Math.max(0, Math.min(max, parseInt(inp.value) || 0)); if (key === 'level') v = Math.max(1, v); if (sub) wm[key][sub] = v; else wm[key] = v; rememberMachine(wm); save(); render(); });
@@ -2271,6 +2424,8 @@ $('#apply').onclick = () => applyToGame();
 $('#spend').onclick = spendForMe;
 $('#soul-spend').onclick = soulSpendForMe;
 $('#crystal-goal').onchange = renderCrystals;
+$('#bp-goal').value = bpGoal();
+$('#bp-goal').onchange = (e) => { S.bpGoal = e.target.value; save(); render(); };
 $('#crystal-target').onchange = renderCrystals;
 $('#crystal-budget').oninput = () => { $('#crystal-spend').disabled = !crystalCanSpend(); };
 $('#crystal-spend').onclick = prepareCrystals;

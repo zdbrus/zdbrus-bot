@@ -39,7 +39,10 @@ public class Experiments : GameElement
             "2" => Il2Cpp.CurrencyCode.ExoticCoin,
             _ => null
         };
-        if (code != null && Bag.TryGet(code.Value, out var amount)) return amount;
+        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
+        if (code != null && currencies != null && currencies.TryGetValue(code.Value, out var currency) &&
+            currency != null && double.IsFinite(currency.amount))
+            return currency.amount;
         return new GameText(ResourceQuantityPath(resource)).GetParsedDouble();
     }
 

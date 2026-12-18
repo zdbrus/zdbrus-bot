@@ -39,6 +39,7 @@
     <Compile Include="..\..\src\Core\StrangeDustPolicy.cs" Link="StrangeDustPolicy.cs" />
     <Compile Include="..\..\src\Core\ExoticUpgradePolicy.cs" Link="ExoticUpgradePolicy.cs" />
     <Compile Include="..\..\src\Core\PurchaseObservation.cs" Link="PurchaseObservation.cs" />
+    <Compile Include="..\..\src\Core\CurrencyWait.cs" Link="CurrencyWait.cs" />
     <Compile Include="..\..\src\Core\VoidCrystalPolicy.cs" Link="VoidCrystalPolicy.cs" />
     <Compile Include="..\..\src\Core\RecommendedOrders.cs" Link="RecommendedOrders.cs" />
     <Compile Include="..\..\src\Core\TokenNeed.cs" Link="TokenNeed.cs" />

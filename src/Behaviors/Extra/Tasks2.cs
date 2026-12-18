@@ -349,7 +349,10 @@ public class ScarabGameTask : BotTask
     private MelonPreferences_Entry<bool> _play;
     private MelonPreferences_Entry<bool> _allowPharaoh;
     private MelonPreferences_Entry<bool> _vault;
+    private MelonPreferences_Entry<bool> _releaseBeasts;
     private ScarabAutoPlay _autoPlay;
+    private const string ReleaseButton = S + "/secondaryObjects/tablet/releaseBeast/releaseButton";
+    private const string BeastPopup = S + "/releaseTheBeastPopup";
 
     internal bool OpensVault => IsEnabled && _vault.Value;
 
@@ -367,13 +370,21 @@ public class ScarabGameTask : BotTask
         _allowPharaoh = c.CreateEntry("allow_pharaoh_tokens", false, "Use Pharaoh's Tokens",
             "Also spend available Pharaoh's tokens on Scarab spins. Off by default; never buys more tokens.");
         _vault = c.CreateEntry("open_vault", true, "Open Pharaoh's Vault", "Opens the vault whenever you have enough ancient coins.");
+        _releaseBeasts = c.CreateEntry("release_beasts", true, "Release Beasts",
+            "When all the sigils are collected, presses Release to get the beast. It costs nothing but the sigils.");
     }
 
     private static bool DedicatedVaultTaskEnabled => BotManager.AllTasks
         .OfType<PharaohsVaultTask>()
         .Any(task => task.IsEnabled);
 
-    private static double Balance(Il2Cpp.CurrencyCode code) => Bag.Amount(code);
+    private static double Balance(Il2Cpp.CurrencyCode code)
+    {
+        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
+        return currencies != null && currencies.TryGetValue(code, out var currency) && currency != null
+            ? currency.amount
+            : double.NaN;
+    }
 
     /// <summary>
     ///     Token and ancient coin balances are readable without the Tavern. With nothing to spin with and no coin
@@ -415,6 +426,7 @@ public class ScarabGameTask : BotTask
             yield break;
         }
 
+        yield return ReleaseBeast();
         var vaultOn = ScarabVaultPolicy.ShouldCheck(_vault.Value, DedicatedVaultTaskEnabled, afterScarabPlay: true);
         // Spins pay out ancient coins. With the vault on, the coins are looked at after every spin and the vault is
         // opened as soon as it can be, then the spins go on (issue #23: "scarab still does not look at the Ancient
@@ -425,15 +437,22 @@ public class ScarabGameTask : BotTask
             if (_play.Value && Ui.Visible(S))
             {
                 _autoPlay = new ScarabAutoPlay(() => IsEnabled && _play.Value, () => _allowPharaoh.Value,
-                    vaultOn ? PharaohsVaultTask.CanOpen : null);
+                    vaultOn ? PharaohsVaultTask.CanOpen : null, _releaseBeasts.Value ? BeastReady : null);
                 yield return _autoPlay.Execute();
                 vaultReady = _autoPlay.VaultReady;
+                var beastReady = _autoPlay.BeastReady;
                 if (_autoPlay.ResumeSoon)
                 {
                     NextRunTime = DateTime.Now.AddMinutes(1);
                     BubbleQuietUntil = NextRunTime;
                 }
                 OnStopped();
+                if (beastReady)
+                {
+                    yield return ReleaseBeast();
+                    if (BeastReady()) break; // the release did not go through; spins wait for a later visit
+                    if (!vaultReady) continue;
+                }
             }
 
             var opened = 0;
@@ -448,8 +467,43 @@ public class ScarabGameTask : BotTask
             if (!vaultReady || opened == 0 || !IsEnabled || !BotManager.IsRunning) break;
         }
 
+        yield return ReleaseBeast();
         if (Ui.Visible(S)) yield return Ui.Click(S + "/closeButton");
         yield return Ui.LeaveTavern();
+    }
+
+    internal static bool BeastReady()
+    {
+        var mech = Il2Cpp.GameInitialize.MenuLoader?.ScarabGameMech;
+        return mech != null && Ui.Visible(S) && mech.CanCraftBeast();
+    }
+
+    /// <summary>
+    ///     Issue #23: "scarab does not collect a beast if you get all sigils". With every sigil collected the game
+    ///     shows Release on the tablet; pressing it turns the sigils into the beast. Nothing else is spent.
+    /// </summary>
+    private IEnumerator ReleaseBeast()
+    {
+        if (!_releaseBeasts.Value || !BeastReady() || !Ui.Clickable(ReleaseButton)) yield break;
+        var released = false;
+        yield return Ui.ClickUntil(Ui.Find(ReleaseButton), () => !BeastReady() || Ui.Visible(BeastPopup),
+            value => released = value, "release the beast", 2f);
+        if (!released)
+        {
+            Logger.Warning("[Scarab] Release made no visible change; the beast was left for a later visit.");
+            yield break;
+        }
+        Logger.Info("[Scarab] All sigils collected; released the beast.");
+        // The release plays an animation, then shows the beast. Wait it out and close whatever it left open.
+        yield return Ui.WaitUntil(() => !Ui.Visible(BeastPopup) || Ui.Visible(P.RewardsClose), _ => { }, 8f);
+        yield return Ui.CloseRewards();
+        if (Ui.Visible(BeastPopup))
+        {
+            Il2Cpp.GameInitialize.MenuLoader?.ScarabGameMech?.BeastPopupSetState(false);
+            yield return new WaitForSeconds(1f);
+        }
+        if (Ui.Visible(BeastPopup))
+            Logger.Warning("[Scarab] The beast popup is still open; leaving it for the screen cleanup.");
     }
 
 }
@@ -750,7 +804,10 @@ public class PharaohsVaultTask : BotTask
             Logger.Debug($"[Pharaoh's Vault] The game's vault check failed ({ex.Message}); using the coin count.");
         }
 
-        return _lastCost > 0 && Bag.Amount(Il2Cpp.CurrencyCode.AncientCoin) >= _lastCost;
+        var currencies = Il2Cpp.GameInitialize.HandlerLoader?.currencyHandler?.currencies;
+        return _lastCost > 0 && currencies != null &&
+               currencies.TryGetValue(Il2Cpp.CurrencyCode.AncientCoin, out var coins) && coins != null &&
+               coins.amount >= _lastCost;
     }
 
     internal static IEnumerator OpenAvailableVaults(Action<int> result = null)
@@ -1283,6 +1340,9 @@ public class BossRetryTask : BotTask
     private float _nextLeaveHookAt;
     private float _nextLeaveSearchAt;
     private bool _leaveHookFailed;
+    // When the player last pressed Leave. A lost-looking result within 30 seconds of it is a fight the player left,
+    // even when the press came before the bot had started watching that fight.
+    private DateTime _leavePressedAt = DateTime.MinValue;
     private UnityEngine.Events.UnityAction _leaveAction;
     protected override bool EnabledByDefault => true;
 
@@ -1364,16 +1424,30 @@ public class BossRetryTask : BotTask
         _nextLeaveHookAt = Time.unscaledTime + FullScanIntervalSeconds;
         try
         {
-            var leave = Ui.Find(LeaveTop) ?? Ui.Find(LeaveSide) ?? SearchLeaveButton();
-            if (leave == null || !leave.TryGetComponent(out Button button)) return;
-            // Removed and added again each time, so the listener comes back if the game resets the button's listeners.
+            // Issue #23 (0.7.99 follow-up): "using Leave while bossfight again counts as lost". The battle screen
+            // has a Leave button at the top and one at the side, and only the first one found was watched, which
+            // could be the hidden one. Every Leave button is watched now.
+            var buttons = new List<Transform>();
+            foreach (var path in new[] { LeaveTop, LeaveSide })
+            {
+                var t = Ui.Find(path);
+                if (t != null && !buttons.Contains(t)) buttons.Add(t);
+            }
+            foreach (var t in SearchLeaveButtons())
+                if (!buttons.Contains(t)) buttons.Add(t);
             if (_leaveAction == null) _leaveAction = (Action)OnLeavePressed;
-            button.onClick.RemoveListener(_leaveAction);
-            button.onClick.AddListener(_leaveAction);
-            var id = button.GetInstanceID();
-            if (id == _leaveHookedId) return;
-            _leaveHookedId = id;
-            Logger.Debug($"[Boss Retry] Watching the game's Leave button ('{(leave.parent != null ? leave.parent.name + "/" : "")}{leave.name}').");
+            var ids = 0;
+            foreach (var leave in buttons)
+            {
+                if (leave == null || !leave.TryGetComponent(out Button button)) continue;
+                // Removed and added again each time, so the listener comes back if the game resets its listeners.
+                button.onClick.RemoveListener(_leaveAction);
+                button.onClick.AddListener(_leaveAction);
+                ids = unchecked(ids * 31 + button.GetInstanceID());
+            }
+            if (ids == 0 || ids == _leaveHookedId) return;
+            _leaveHookedId = ids;
+            Logger.Debug($"[Boss Retry] Watching {buttons.Count} Leave button(s) on the battle screen.");
         }
         catch (Exception e)
         {
@@ -1383,21 +1457,25 @@ public class BossRetryTask : BotTask
         }
     }
 
-    private Transform SearchLeaveButton()
+    private readonly List<Transform> _foundLeaveButtons = new();
+
+    private List<Transform> SearchLeaveButtons()
     {
-        if (Time.unscaledTime < _nextLeaveSearchAt) return null;
+        if (Time.unscaledTime < _nextLeaveSearchAt) return _foundLeaveButtons;
         _nextLeaveSearchAt = Time.unscaledTime + LeaveSearchSeconds;
+        _foundLeaveButtons.Clear();
         var root = Ui.Find(P.Battle);
-        if (root == null) return null;
+        if (root == null) return _foundLeaveButtons;
         foreach (var t in root.GetComponentsInChildren<Transform>(true))
-            if (t != null && t.name == "leaveBossButton") return t;
-        return null;
+            if (t != null && t.name.StartsWith("leaveBoss", StringComparison.OrdinalIgnoreCase)) _foundLeaveButtons.Add(t);
+        return _foundLeaveButtons;
     }
 
     private void OnLeavePressed()
     {
         try
         {
+            _leavePressedAt = DateTime.Now;
             _watch.PlayerLeft();
             _lastAttemptStage = 0;
             Logger.Debug($"[Boss Retry] Leave pressed during the boss fight at stage {_watch.Stage}.");
@@ -1470,6 +1548,8 @@ public class BossRetryTask : BotTask
         if (!_watch.Active) return;
         var fightUp = _watch.Started && !bossFight && stageKnown && stage == _watch.Stage && FightUp(true);
         var result = _watch.Observe(stageKnown, stage, bossFight, fightUp, now, out var gaveUp);
+        if (result == BossResult.NotBeaten && (now - _leavePressedAt).TotalSeconds is >= 0 and < 30)
+            result = BossResult.Left;
         if (result != BossResult.Pending) OnBossResult(result, stage);
         else if (gaveUp) OnBossGaveUp(stage);
     }

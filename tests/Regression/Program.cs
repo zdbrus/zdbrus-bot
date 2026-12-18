@@ -49,7 +49,9 @@ internal static class Program
             Test("blocked prestige previews preserve the hourly sample and retry safely", PrestigeBlockedPreview);
             Test("free pickaxe claims distinguish unreadable data from success", LogIssueTests.FreePickaxeClaims);
             Test("Stage Fallback separates lost bosses from wave timeouts (#6)", IssueEightTests.StageFallbackDecisions);
+            Test("Tavern, Merchant and Library stay closed only while still short (#23)", CurrencyWaitTests.WaitsOnlyWhileShort);
         Test("stuck Town/Map/Guild buttons are reported once, after ten minutes, and their recovery", IssueEightTests.MenuButtonsStuck);
+        Test("currency counters are read from the game's data, like the bag (#23)", IssueEightTests.BagAnswersCurrencyCounters);
             Test("Stage Fallback times each wave at the highest stage by the game's wave counter (#12)", IssueEightTests.WaveTimeouts);
             Test("every boss press logs beaten or not, with Stage Fallback on or off", IssueEightTests.BossResults);
             Test("boss fights are followed to the end, the bot's presses and the game's own (#12)", IssueEightTests.BossFightsAreFollowedToTheEnd);
@@ -61,7 +63,6 @@ internal static class Program
             Test("research plan reads spot:level entries (#23)", IssueEightTests.ResearchPlanParsing);
             Test("research plan counts the tree column by column (#23)", IssueEightTests.ResearchPlanCountsColumnByColumn);
             Test("farmed and climbed waves are timed, and a slow climb falls back (#23)", IssueEightTests.FarmedWavesAreTimedByClears);
-            Test("currency counters are read from the game's data, like the bag (#23)", IssueEightTests.BagAnswersCurrencyCounters);
             Test("arena and prestige numbers on dot-thousands PCs are read (#10)", IssueEightTests.NumbersOnDotThousandsPcsAreRead);
             Test("timers written in units are read (#10)", IssueEightTests.TimersInUnitsAreRead);
             Test("game numbers read dot and comma thousands (#10)", IssueEightTests.GameNumbersFollowTheSystemFormat);
@@ -117,6 +118,7 @@ internal static class Program
             Test("holy upgrades balance live monthly levels one at a time", HolyUpgradeBalance);
             Test("map failure retries without false start", MapFailures);
             Test("map successful starts schedule the real timer", MapStart);
+            Test("map running missions are read without opening them (#23)", MapRunningNotOpened);
             Test("map long-then-short keeps the long missions running", MapLongThenShort);
             Test("oracle blessings skip unchecked ones and balance the checked ones (#12)", OracleListedAndBalance);
             Test("dungeon missions fight each dungeon once and come back after a loss (#17)", DungeonMissionOrder);
@@ -1582,6 +1584,33 @@ if ($Mode -eq 'handler') {
         Run(task.Execute());
         Check(MapFixture.Starts == 1 && !MapFixture.Missions["first"].Active, "Unreadable counter falsely confirmed a mission.");
         Check(task.NextRunTime > DateTime.Now.AddMinutes(14) && task.NextRunTime < DateTime.Now.AddMinutes(16), "Failed start retry was wrong.");
+    }
+
+    /// <summary>
+    ///     Issue #23: a running mission whose time left is known and outside the free speed-up window is not opened;
+    ///     its due time still sets the next visit. One with no readable time left is opened as before.
+    /// </summary>
+    private static void MapRunningNotOpened()
+    {
+        ResetMap();
+        MapFixture.Free = 0;
+        AddMission("running", DateTime.MinValue);
+        MapFixture.Missions["running"].Active = true;
+        MapFixture.Missions["running"].TimeLeft = TimeSpan.FromHours(2);
+        var task = new MapMissionsTask();
+        Run(task.Execute());
+        Check(MapFixture.Selected == null, "A running mission with two hours left was opened.");
+        var due = DateTime.Now.AddHours(2).AddSeconds(-BotSettings.FreeSpeedupSeconds);
+        Check(Math.Abs((task.NextRunTime - due).TotalSeconds) < 5,
+            $"The next visit {task.NextRunTime:HH:mm:ss} did not follow the running mission ({due:HH:mm:ss}).");
+
+        ResetMap();
+        MapFixture.Free = 0;
+        AddMission("unknown", DateTime.Now.AddHours(2));
+        MapFixture.Missions["unknown"].Active = true;
+        task = new MapMissionsTask();
+        Run(task.Execute());
+        Check(MapFixture.Selected == "unknown", "A running mission with unreadable time left was not opened.");
     }
 
     private static void MapStart()

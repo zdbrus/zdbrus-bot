@@ -516,8 +516,7 @@ internal static class ConfigRegistry
             "Allowed range: 1 to 20. Default: 3.",
 
         ["boss_retry/fallback_seconds"] =
-            "Seconds one wave may take before stepping back, also on the\n" +
-            "stage a fallback landed on. Each cleared wave restarts the clock.\n" +
+            "Seconds one wave may take before stepping back; each cleared wave restarts it.\n" +
             "Your top (boss) stage uses Max Seconds To Reach Boss instead. 0 = off.\n" +
             "Allowed range: 0 to 14400. Default: 60.",
 
@@ -645,7 +644,7 @@ internal static class ConfigRegistry
             "Level-locked upgrades wait until you can unlock them.",
 
         ["exotic_merchant/best_chest_only"] =
-            "On: buy only the best gear chest and save emblems for it.\n" +
+            "On: buy only the best gear, jewel and celestial chest and save emblems for it.\n" +
             "Off: buy the best chest first, then cheaper ones with what is left. Default: off.",
 
         ["war_machine_upgrade/war_machine"] =

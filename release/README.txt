@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.99 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.101 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -49,13 +49,17 @@ presses Start now when available.
 Scarab uses Noble's tokens by default. Turn on "Use Pharaoh's Tokens" to allow those tokens too.
 It presses one x1 spin at a time, checks each native spin's token permission and cost, confirms token use
 before continuing, and never buys tokens or spends gems. With no tokens to use (and no ancient coins
-when it opens the vault) it does not open the Tavern at all.
+when it opens the vault) it does not open the Tavern at all. With every sigil collected it presses
+Release to get the beast ("Release Beasts", on by default), then spins on.
+The Tavern, the Exotic Merchant and Meteorite Research also stay closed while your beer, exotic coins,
+emblems or meteorites are still short of what their last visit needed (price plus any reserve).
 Scarab Milestones also collects the repeat reward after milestone 20. It checks the vault before
 leaving if the separate vault task is on or the Scarab task is on with "Open Pharaoh's Vault" enabled.
 With both off, it keeps the coins.
 F1 > Guild > Awaken Heroes > Awaken Amount offers x1, x2, x5, x10 and x20 (default x1).
-Awakening uses Auto for every affordable selected batch, without dropping to a smaller amount or
-buying crystals. Both Auto activities turn off when finished or when the bot stops. Large balances
+Awakening uses Auto for every affordable selected batch. An amount not unlocked yet falls back to the
+next smaller one, and "Use All Crystals" goes on with smaller batches until none is affordable. It never
+buys crystals. Both Auto activities turn off when finished or when the bot stops. Large balances
 may be split across visits to respect Max Task Runtime.
 Compatible town and guild tasks reuse their hub. Popup cleanup remains, and the bot returns to
 battle for battle tasks and idle upgrade windows. AutoUpgrade is a separate worker, not the last task.
@@ -103,7 +107,10 @@ Auto-build squad picks machines and crews together, so a machine can make the sq
 that boost it. It includes a tank and a healer whenever you own them, in both Campaign and Arena.
 The planner can auto-apply a stronger squad on a schedule when enabled; it is off by default.
 The planner's read-only upgrade advisor shows the best machine to level and the best blueprint to buy, and
-checks each machine's own screws, cogs and metal. Hover over planner numbers (or tap ?) for explanations.
+checks each machine's own screws, cogs and metal. Blueprints go to each machine's job by default (damage
+machines and healers: damage; tanks: health and armor). It also lists blueprint milestones: every 5
+blueprint levels on a machine multiply its bonus to the main game by 1.3, and any stat counts.
+Hover over planner numbers (or tap ?) for explanations.
 The planner's tier list ranks every war machine S to C for long-term investment and marks a goal squad.
 F4's Void Crystal advisor defaults to Balanced gear - rings first. It spreads upgrades by next-enchant
 cost, favoring rings until they cost 4 times as much as other gear, then lets cheaper gear catch up.
