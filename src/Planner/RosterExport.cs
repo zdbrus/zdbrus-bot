@@ -92,6 +92,7 @@ public static class RosterExport
             w.WriteString("status", SoulShardSpender.Status ?? "");
             w.WriteEndObject();
             WriteCurrencies(w, loader);
+            WriteJewelTable(w);
             WriteCampaign(w, loader);
             VoidCrystalSpender.WriteSnapshot(w);
 
@@ -339,6 +340,8 @@ public static class RosterExport
                 w.WriteNumber("rarity", (int)j.rarity);
                 w.WriteNumber("level", j.enchantLevel);
                 Num(w, "effect", j.effect);
+                Num(w, "cost", j.enchantCost); // shards for the next enchant, as the game prices it
+                Num(w, "perRarity", j.enchantsPerRarity);
                 w.WriteEndObject();
             }
         w.WriteEndArray();
@@ -368,6 +371,71 @@ public static class RosterExport
         Num(w, "crewDamage", cb?.damage ?? 0);
         Num(w, "crewHealth", cb?.health ?? 0);
         Num(w, "crewArmor", cb?.armor ?? 0);
+        w.WriteEndObject();
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    ///     The game's own jewel enchant table (effect by enchant level) and rarity table, so the planner's jewel math
+    ///     uses the game's numbers instead of the wiki's (whose top levels are extrapolated).
+    /// </summary>
+    private static void WriteJewelTable(Utf8JsonWriter w)
+    {
+        // Read everything first, so a failure part way never leaves the JSON half written.
+        var enchant = new List<KeyValuePair<int, double>>();
+        var rarity = new List<KeyValuePair<string, List<KeyValuePair<int, double>>>>();
+        var cost = new List<KeyValuePair<string, List<KeyValuePair<int, double>>>>();
+        try
+        {
+            var e1 = JewelHandler.enchantEffects;
+            if (e1 != null)
+                foreach (var kv in e1) enchant.Add(new KeyValuePair<int, double>(kv.Key, kv.Value));
+            var ca = JewelHandler.allJewelsEnchantCost;
+            if (ca != null)
+                foreach (var tier in ca)
+                {
+                    if (tier.Value == null) continue;
+                    var list = new List<KeyValuePair<int, double>>();
+                    foreach (var c in tier.Value) list.Add(new KeyValuePair<int, double>(c.Key, c.Value));
+                    cost.Add(new KeyValuePair<string, List<KeyValuePair<int, double>>>(((int)tier.Key).ToString(), list));
+                }
+            var r1 = JewelHandler.allJewelRarityEffects;
+            if (r1 != null)
+                foreach (var slot in r1)
+                {
+                    if (slot.Value == null) continue;
+                    var list = new List<KeyValuePair<int, double>>();
+                    foreach (var r in slot.Value) list.Add(new KeyValuePair<int, double>((int)r.Key, r.Value));
+                    rarity.Add(new KeyValuePair<string, List<KeyValuePair<int, double>>>(slot.Key.ToString().ToLowerInvariant(), list));
+                }
+        }
+        catch (Exception e)
+        {
+            var msg = $"{e.GetType().Name}: {e.Message}";
+            if (msg != _lastError) Core.Logger.Warning($"[Planner] Jewel table read failed: {msg}");
+            _lastError = msg;
+            return;
+        }
+        w.WriteStartObject("jewelTable");
+        w.WriteStartObject("enchant");
+        foreach (var kv in enchant) Num(w, kv.Key.ToString(), kv.Value);
+        w.WriteEndObject();
+        // Shards for the next enchant, by jewel tier (1 = ankh/rune/idol, 2 = talisman/necklace/trinket) and level.
+        w.WriteStartObject("cost");
+        foreach (var tier in cost)
+        {
+            w.WriteStartObject(tier.Key);
+            foreach (var c in tier.Value) Num(w, c.Key.ToString(), c.Value);
+            w.WriteEndObject();
+        }
+        w.WriteEndObject();
+        w.WriteStartObject("rarity");
+        foreach (var slot in rarity)
+        {
+            w.WriteStartObject(slot.Key);
+            foreach (var r in slot.Value) Num(w, r.Key.ToString(), r.Value);
+            w.WriteEndObject();
+        }
         w.WriteEndObject();
         w.WriteEndObject();
     }

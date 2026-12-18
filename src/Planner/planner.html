@@ -471,6 +471,8 @@ body{background:radial-gradient(1200px 600px at 70% -10%,rgba(244,197,77,.07),tr
       </div>
       <div class="ledger-wrap"><table class="ledger adv" id="bp-upgrades"></table></div>
       <button class="more-btn" id="bp-more" type="button" hidden></button>
+      <div class="adv-h"><h3>Blueprint milestones</h3><span class="note">Every 5 blueprint levels on a machine, any stat, multiply its bonus to your main game by 1.3</span></div>
+      <div class="ledger-wrap"><table class="ledger adv" id="bp-milestones"></table></div>
       <p class="note">Sorted best value first, for the mode picked at the top (Campaign or Arena), with each machine's current crew. Levels and blueprints use different resources, so they're ranked separately. Screws, cogs and metal belong to each machine, so the level table shows whether that machine has enough. ~ means the machine's XP isn't known and the planner assumes it's at the start of its level. Hover any number for details and where to get more. This advisor only reads; to let the bot spend, use Battle → War Machines in the bot menu.</p>
     </div>
   </section>
@@ -610,9 +612,24 @@ function artifactBonus(artifacts, attr) {
 // rarity index: 0 none, 1 Common .. 9 Celestial. Rarity effect 200% at Common, doubling.
 const JEWEL_RARITIES = ['None', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Titan', 'Angel', 'Celestial'];
 const JEWEL_MAX_LEVEL = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18];
-// Level effect (as fraction). Levels 0-16 from wiki. 17-18 INFERRED (pattern x1.5 / x1.333 continues).
-const JEWEL_LEVEL_EFFECT = [0, 1.5, 2, 3, 4, 6, 8, 12, 16, 22, 32, 48, 64, 96, 128, 192, 256, 384, 512];
-const JEWEL_LEVEL_INFERRED_FROM = 17;
+// Enchant level effect (as fraction), read from the game's own JewelHandler table on 2026-12-17. Level 9 is 24, not
+// the 22 an older copy had. When the bot sends the game's table, setJewelTable() replaces these with it.
+const JEWEL_LEVEL_EFFECT = [0, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512];
+const JEWEL_RARITY_EFFECT = [0, 2, 4, 8, 16, 32, 64, 128, 256, 512];
+const JEWEL_LEVEL_INFERRED_FROM = Infinity; // every level is now the game's own number
+// Shards for the next enchant by jewel tier and current level, from the game when the bot sends it.
+const JEWEL_COST = {};
+function setJewelTable(t) {
+  if (!t) return;
+  for (const [tier, row] of Object.entries(t.cost || {})) {
+    const out = {};
+    for (const [lv, v] of Object.entries(row || {})) if (Number.isFinite(v) && v > 0) out[+lv] = v;
+    if (Object.keys(out).length) JEWEL_COST[+tier] = out;
+  }
+  for (const [k, v] of Object.entries(t.enchant || {})) if (Number.isFinite(v) && JEWEL_LEVEL_EFFECT[+k] !== undefined) JEWEL_LEVEL_EFFECT[+k] = v;
+  const r = t.rarity && (t.rarity.ankh || Object.values(t.rarity)[0]);
+  for (const [k, v] of Object.entries(r || {})) if (Number.isFinite(v) && JEWEL_RARITY_EFFECT[+k] !== undefined) JEWEL_RARITY_EFFECT[+k] = v;
+}
 const JEWEL_TYPES = {
   ankh:     { tier: 1, damage: 1, health: 0, armor: 0 },
   rune:     { tier: 1, damage: 0, health: 1, armor: 0 },
@@ -624,7 +641,7 @@ const JEWEL_TYPES = {
 function jewelEffect(rarity, level) {
   if (!rarity) return 0;
   const lvl = Math.min(level || 0, JEWEL_MAX_LEVEL[rarity]);
-  return 2 * Math.pow(2, rarity - 1) + JEWEL_LEVEL_EFFECT[lvl];
+  return JEWEL_RARITY_EFFECT[rarity] + JEWEL_LEVEL_EFFECT[lvl];
 }
 
 // ---- Crew ----
@@ -891,6 +908,7 @@ function optimize(account, opts = {}) {
 
 const WMEngineAPI = {
   WAR_MACHINES, SPEC, ATTRS, JEWEL_TYPES, JEWEL_RARITIES, JEWEL_MAX_LEVEL, JEWEL_LEVEL_EFFECT, JEWEL_LEVEL_INFERRED_FROM,
+  JEWEL_RARITY_EFFECT, JEWEL_COST, setJewelTable,
   ARTIFACT_RARITIES, DIFFICULTY,
   levelBonus, engineerBonus, blueprintBonus, rarityBonus, sacredCardBonus, mechanicalFury, overdrive, blueprintCap,
   milestoneEffect, artifactBonus, jewelEffect, crewMemberBonus, crewBonus, maxCrew, machineStats, arenaAttribute,
@@ -1015,6 +1033,7 @@ const SPEC_OF = { Damage: 'damage', Tank: 'tank', Healer: 'healer' };
 
 // Build planner state from the game snapshot plus any edits made in the planner.
 function applyGame(g) {
+  E.setJewelTable(g.jewelTable);
   const prevSquad = S.squad, prevCrews = S.crews, prevSel = S.selected, mode = S.mode, diff = S.difficulty, mission = S.mission;
   const machines = Object.keys(E.WAR_MACHINES).map(id => ({ id, owned: false, level: 1, rarity: 0, cardStars: 0, blueprints: { damage: 0, health: 0, armor: 0 } }));
   for (const m of g.machines) {
@@ -1028,7 +1047,7 @@ function applyGame(g) {
   }
   const heroes = g.heroes.filter(h => h.owned).map(h => {
     const jewels = {};
-    for (const j of h.jewels) jewels[j.slot.toLowerCase()] = { rarity: j.rarity, level: j.level };
+    for (const j of h.jewels) jewels[j.slot.toLowerCase()] = { rarity: j.rarity, level: j.level, cost: j.cost, gameLevel: j.level };
     const o = O.heroes[h.id];
     return { id: h.id, name: h.code, soulstones: h.soulstones || [], spec: SPEC_OF[h.spec] || 'damage', jewels: o ? structuredClone(o.jewels) : jewels, gameJewels: jewels, game: h.game, edited: !!o };
   });
@@ -1333,7 +1352,7 @@ function bpTip(wm, attr) {
   const capNow = bpCapOf(wm, attr), nextCapAt = 5 * (Math.floor(level / 5) + 1), cost = bpCostOf(wm, attr), atCap = lv >= capNow;
   const ms = milestoneOf(wm);
   return { title: `${name} · ${attr} blueprint`,
-    body: `Each blueprint level adds 5% to ${name}'s ${attr}, stacking. The next one costs ${n0(cost)} blueprints` + (bpLive(wm, attr) ? ' (from the game).\n' : ` (100 + 5 × ${lv}).\n`) +
+    body: `Each blueprint level adds 5% to ${name}'s ${attr}, stacking. The next one costs ${n0(cost)} blueprints` + (bpGameCost(wm, attr) != null ? ' (from the game).\n' : ` (100 + 5 × ${lv}).\n`) +
       `Milestone: ${ms.total} blueprint levels on ${name}, ${ms.toNext} more to the next one, which multiplies ${ms.name} by 1.3. Any stat counts toward it.\n` +
       (atCap ? `It's at the cap of ${capNow}. Level ${name} to ${nextCapAt} to raise the cap to ${capNow + 5}.` : `The cap is ${capNow} for now, and goes up by 5 when ${name} reaches level ${nextCapAt}.`),
     facts: atCap ? [['Level', `${lv} (at cap)`]] : [['Level', `${lv} → ${lv + 1}`], ...needFacts(cost, haveOf('blueprints'))],
@@ -1652,7 +1671,14 @@ function renderLive() {
 
 // Next jewel enchant for every crew hero in the squad, ranked by squad power gained per shard.
 const JEWEL_NAME = { ankh: 'Damage', rune: 'Health', idol: 'Armor', talisman: 'Damage + health', necklace: 'Damage + armor', trinket: 'Health + armor' };
-const jewelCost = (level) => level >= 1 ? 60 * Math.pow(2, level - 1) : 30;
+// Price of the next enchant: the game's own price for that jewel while its level is the one the game reported, then
+// the game's table by tier, then the old rule (30, then 60 doubling) when the bot sent neither.
+const jewelCost = (level, type, j) => {
+  if (j && Number.isFinite(j.cost) && j.cost > 0 && j.gameLevel === level) return j.cost;
+  const row = E.JEWEL_COST[E.JEWEL_TYPES[type]?.tier];
+  if (row && row[level] > 0) return row[level];
+  return level >= 1 ? 60 * Math.pow(2, level - 1) : 30;
+};
 function shardOptions(total) {
   const out = [];
   const squadScore = () => S.squad.reduce((a, id) => a + scoreOf(statsFor(id)), 0);
@@ -1663,7 +1689,7 @@ function shardOptions(total) {
       const lv = j.level || 0;
       j.level = lv + 1;
       let gain = 0; try { gain = squadScore() - total; } finally { j.level = lv; }
-      const cost = jewelCost(lv);
+      const cost = jewelCost(lv, type, h.gameJewels?.[type]);
       if (gain > 0) out.push({ hid: h.id, type, j, hero: h.name, machine: E.WAR_MACHINES[id]?.name || id, jewel: JEWEL_NAME[type] || type, lv, cost, gain, per: gain / cost * 100 });
     }
   }
@@ -1890,18 +1916,39 @@ async function sendCrystals(request) {
 // (a level or blueprint edited in the planner falls back to the formula, which matches the wiki).
 const bpLive = (wm, attr) => { const g = wm.bpGame && wm.bpGame[attr];
   return g && wm.gameLevel === wm.level && (wm.blueprints?.[attr] || 0) === wm.gameBp?.[attr] ? g : null; };
-const bpCostOf = (wm, attr) => { const g = bpLive(wm, attr), lv = wm.blueprints?.[attr] || 0;
-  return g && fin(g.cost) && g.cost > 0 ? g.cost : blueprintUpgradeCost(lv); };
+// The game fills in its price only once the blueprint screen has been opened, so 0 means "not known".
+const bpGameCost = (wm, attr) => { const g = bpLive(wm, attr); return g && fin(g.cost) && g.cost > 0 ? g.cost : null; };
+const bpCostOf = (wm, attr) => bpGameCost(wm, attr) ?? blueprintUpgradeCost(wm.blueprints?.[attr] || 0);
 const bpCapOf = (wm, attr) => { const g = bpLive(wm, attr);
   return g && fin(g.cap) && g.cap > 0 ? g.cap : E.blueprintCap(Math.max(1, Number(wm.level) || 1)); };
-// Blueprint milestone: every few blueprint levels on a machine (all three stats together) multiply its milestone bonus
-// to the main game by 1.3. The game says how many levels a milestone takes; the wiki says 5.
-const MILESTONE_NAME = (t) => /gold/i.test(t || '') ? 'gold earnings' : /fire/i.test(t || '') ? 'firestones found'
-  : t ? 'all hero and guardian attributes' : 'its milestone bonus';
+// Blueprint milestone: every 5 blueprint levels on a machine (all three stats together) multiply its milestone bonus
+// to the main game by 1.3 (checked against the game on 2026-12-17: Fortress at 30 levels = 1.3^6 = x4.83). The game's
+// three types are the wiki's All Attributes, Raining Gold and Firestone Finder ("Prestigious" in the game's data).
+const MILESTONE_TYPES = { AllAttributes: 'all hero and guardian attributes', RainingGold: 'gold earnings', Prestigious: 'firestones found' };
+const MILESTONE_NAME = (t) => MILESTONE_TYPES[t] || 'its milestone bonus';
 function milestoneOf(wm) {
   const per = fin(wm.milestone?.per) && wm.milestone.per > 0 ? wm.milestone.per : 5;
   const total = E.ATTRS.reduce((t, a) => t + (wm.blueprints?.[a] || 0), 0);
-  return { per, total, toNext: per - (total % per), name: MILESTONE_NAME(wm.milestone?.type) };
+  const reached = Math.floor(total / per);
+  return { per, total, reached, toNext: per - (total % per), now: Math.pow(1.3, reached), name: MILESTONE_NAME(wm.milestone?.type),
+    type: wm.milestone?.type || null };
+}
+// Cheapest way to the next milestone: any stat counts, so take the cheapest blueprint level each time, within the caps.
+function milestonePath(wm) {
+  const ms = milestoneOf(wm), lv = { ...wm.blueprints }, steps = [];
+  let cost = 0;
+  for (let i = 0; i < ms.toNext; i++) {
+    let best = null;
+    for (const a of E.ATTRS) {
+      const l = lv[a] || 0;
+      if (l >= bpCapOf(wm, a)) continue;
+      const c = blueprintUpgradeCost(l);
+      if (!best || c < best.c) best = { a, c };
+    }
+    if (!best) return { ...ms, reachable: false, cost, steps };
+    lv[best.a] = (lv[best.a] || 0) + 1; cost += best.c; steps.push(best.a);
+  }
+  return { ...ms, reachable: true, cost, steps };
 }
 // Blueprints are scarce for most players, so by default they go where each machine does its job. Enemies hit the
 // front machine first, so a damage machine's health mostly sits unused while the tank lives: it raises the power
@@ -2121,6 +2168,24 @@ function renderUpgradeAdvisor() {
   renderPicks(levels, blueprints);
   renderLevelTable(levels);
   renderBpTable(blueprints);
+  renderMilestones();
+}
+// One row per owned machine: its milestone bonus now and the cheapest blueprints to the next one.
+function renderMilestones() {
+  const t = $('#bp-milestones'), have = haveOf('blueprints');
+  const rows = S.machines.filter(m => m.owned).map(wm => ({ wm, p: milestonePath(wm) }))
+    .sort((a, b) => (b.p.reachable - a.p.reachable) || (a.p.cost - b.p.cost));
+  if (!rows.length) { t.replaceChildren(el('tbody', {}, el('tr', {}, el('td', { class: 'l' }, 'Own a war machine to see its milestones.')))); return; }
+  const stepsText = (steps) => E.ATTRS.filter(a => steps.includes(a)).map(a => `${ATTR_NAME[a].toLowerCase()} +${steps.filter(x => x === a).length}`).join(', ');
+  t.replaceChildren(
+    el('thead', {}, el('tr', {}, advTh('Machine', null, 'l'), advTh('Bonus', null, 'l'), advTh('Now'), advTh('Levels'), advTh('Cheapest way', null, 'l'), advTh('Blueprints'))),
+    el('tbody', {}, ...rows.map(({ wm, p }) => el('tr', {},
+      el('td', { class: 'l' }, mName(wm)),
+      el('td', { class: 'l' }, p.name),
+      el('td', {}, '×' + p.now.toFixed(2), el('small', {}, `${p.reached} reached`)),
+      el('td', {}, `${p.total} → ${p.total + p.toNext}`),
+      el('td', { class: 'l' }, p.reachable ? stepsText(p.steps) : 'Level the machine first: its stats are at the cap'),
+      el('td', {}, p.reachable ? n0(p.cost) : '-', p.reachable && have != null && have < p.cost ? el('small', { class: 'short' }, 'short ' + n0(p.cost - have)) : null)))));
 }
 
 function render() {

@@ -241,3 +241,13 @@ test('campaign power needed matches the game after patch 9.1.4', () => {
   const n10 = E.requiredPower('normal', 10), n11 = E.requiredPower('normal', 11);
   assert.ok(Math.abs(n11 / n10 - 2.4514) < 0.001, 'x3 step every 10 missions');
 });
+
+test('jewel effects match the game table (enchant level 9 is 24)', () => {
+  // JewelHandler tables read from the game on 2026-12-17.
+  const enchant = [0, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512];
+  enchant.forEach((v, l) => assert.equal(E.JEWEL_LEVEL_EFFECT[l], v, `level ${l}`));
+  [0, 2, 4, 8, 16, 32, 64, 128, 256, 512].forEach((v, r) => assert.equal(E.JEWEL_RARITY_EFFECT[r], v, `rarity ${r}`));
+  assert.equal(E.jewelEffect(9, 9), 512 + 24);
+  // The live jewels the game reported: rarity 3 level 2 = 10, rarity 3 level 3 = 11, rarity 2 level 0 = 4.
+  assert.equal(E.jewelEffect(3, 2), 10); assert.equal(E.jewelEffect(3, 3), 11); assert.equal(E.jewelEffect(2, 0), 4);
+});
