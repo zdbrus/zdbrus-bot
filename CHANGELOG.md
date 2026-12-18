@@ -2,6 +2,7 @@
 
 ## Unreleased
 - **F4 planner finds the best crew (F4 min-max pass).** Checked against a live account, the planner's crew bonus, battle stats, power and arena power match the game to the digit. The crew optimizer could only swap heroes two at a time, so it never moved a hero onto a machine with a free seat and stopped short of the best setup (on the test account: 103,492 campaign power instead of 103,075, and 20,781 arena power instead of 20,710). It now also moves heroes between machines and to and from the bench, then shakes the result a few times and climbs again. Checked against every possible seating on 240 random rosters, it found the best one in 238 and came within 0.1% on the other two.
+- **F4 campaign power needed matches patch 9.1.4.** When the game's own list is not loaded yet, the planner worked out the power each mission needs with the old rule (80% of the enemy squad, x2 every 10 missions), so it asked for too little. It now uses the full enemy power with the x3 step, which matches the game's list on every difficulty and mission.
 - **F4 Auto is faster on big rosters.** Each machine and crew combination is now worked out once instead of thousands of times: a 30-hero roster went from about 8 seconds to about 1.3.
 
 ## 0.7.100 (2026-12-16)

@@ -231,3 +231,13 @@ test('locked heroes stay put through the shake rounds', () => {
   assert.ok(r.crews.judgement.includes(21));
   assert.ok(r.crews.talos.includes(3));
 });
+
+test('campaign power needed matches the game after patch 9.1.4', () => {
+  // First mission of each difficulty and missions 10/11 of Normal, read from the game on 2026-12-17.
+  const game = { easy: [2300, 2600, 3000], normal: [145200, 165000, 187400], hard: [70579400, 80187200, 91102800],
+    insane: [2028305001600], nightmare: [19883904202486000], merciless: [1.9628273642569292e+24] };
+  for (const [d, list] of Object.entries(game))
+    list.forEach((v, i) => assert.ok(Math.abs(E.requiredPower(d, i + 1) / v - 1) < 0.02, `${d} ${i + 1}`));
+  const n10 = E.requiredPower('normal', 10), n11 = E.requiredPower('normal', 11);
+  assert.ok(Math.abs(n11 / n10 - 2.4514) < 0.001, 'x3 step every 10 missions');
+});

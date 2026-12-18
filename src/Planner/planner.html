@@ -694,13 +694,13 @@ function enemyStats(difficulty, mission, step = 3) {
   const m = DIFFICULTY[difficulty] * Math.pow(1.2, mission - 1) * Math.pow(step, Math.floor((mission - 1) / 10));
   return { damage: ENEMY_BASE.damage * m, health: ENEMY_BASE.health * m, armor: ENEMY_BASE.armor * m };
 }
+// Patch 9.1.4: the recommended power is the full power of the 5 enemies you fight, with the same x3 step every 10
+// missions as their stats. The old 80% (30% and 50% on early Easy missions) and x2 step are gone. Checked against
+// the game's own list for all 6 difficulties and 90 missions on 2026-12-17. The game's list is used when the bot sends it.
 function requiredPower(difficulty, mission) {
-  const e = enemyStats(difficulty, mission, 2);
+  const e = enemyStats(difficulty, mission);
   const enemyPower = 5 * power(e);
-  let pct = 0.8;
-  if (difficulty === 'easy' && mission <= 10) pct = 0.3;
-  else if (difficulty === 'easy' && mission <= 30) pct = 0.5;
-  return Math.floor((enemyPower * pct) / 100) * 100;
+  return Math.floor(enemyPower / 100) * 100;
 }
 
 const cloneCrews = (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.slice()]));
