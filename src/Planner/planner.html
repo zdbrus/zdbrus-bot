@@ -1360,7 +1360,9 @@ function bpTip(wm, attr) {
 }
 function shardTip(r) {
   return { title: `${r.hero} · ${r.jewel} jewel`,
-    body: `Enchanting this jewel from level ${r.lv} to ${r.lv + 1} costs ${n0(r.cost)} ethereal shards${r.lv ? '' : ' (first enchant, estimated)'}. The cost doubles every level: 60, 120, 240, 480…`,
+    body: `Enchanting this jewel from level ${r.lv} to ${r.lv + 1} costs ${n0(r.cost)} ethereal shards` +
+      (r.est ? ' (estimated: the game\'s price list hasn\'t arrived yet).' : ' (the game\'s own price).') +
+      ' Talismans, necklaces and trinkets cost twice as much as ankhs, runes and idols.',
     facts: needFacts(r.cost, haveOf('etherealShards')), howTitle: 'Where shards come from', how: WHERE.shards };
 }
 function rarityTip(wm) {
@@ -1435,7 +1437,7 @@ const TIPS = {
   'h-bp-cost': { title: 'Blueprints', body: 'Cost of the next level: 100 + 5 × its current level. Blueprints are shared by all your machines.', howTitle: 'Where blueprints come from', how: WHERE.blueprints },
   'h-bp-gain': { title: 'Power gained', body: 'How much stronger the machine gets from one more blueprint level (+5% to that stat).' },
   'h-per-bp': { title: 'Per 100 blueprints', body: 'Power gained for every 100 blueprints spent. Bigger is better.' },
-  'h-shards': { title: 'Shards', body: 'Ethereal shards for the next enchant. The cost doubles every level: 60, 120, 240, 480… The first enchant of a jewel (~) is estimated at 30.', howTitle: 'Where shards come from', how: WHERE.shards },
+  'h-shards': { title: 'Shards', body: 'Ethereal shards for the next enchant, as the game prices it. Ankhs, runes and idols start at 30 and double each level up to level 7, then rise more slowly; talismans, necklaces and trinkets cost twice as much. ~ means the game\'s price list has not arrived yet and the cost is estimated.', howTitle: 'Where shards come from', how: WHERE.shards },
   'h-per-shards': { title: 'Per 100 shards', body: 'Squad power gained for every 100 shards spent. Bigger is better.' },
   'ed-cards': { title: 'Sacred card stars', body: '+5% per star, stacking.' },
 };
@@ -1673,6 +1675,8 @@ function renderLive() {
 const JEWEL_NAME = { ankh: 'Damage', rune: 'Health', idol: 'Armor', talisman: 'Damage + health', necklace: 'Damage + armor', trinket: 'Health + armor' };
 // Price of the next enchant: the game's own price for that jewel while its level is the one the game reported, then
 // the game's table by tier, then the old rule (30, then 60 doubling) when the bot sent neither.
+const jewelCostKnown = (level, type, j) => (j && Number.isFinite(j.cost) && j.cost > 0 && j.gameLevel === level)
+  || !!E.JEWEL_COST[E.JEWEL_TYPES[type]?.tier]?.[level];
 const jewelCost = (level, type, j) => {
   if (j && Number.isFinite(j.cost) && j.cost > 0 && j.gameLevel === level) return j.cost;
   const row = E.JEWEL_COST[E.JEWEL_TYPES[type]?.tier];
@@ -1689,8 +1693,8 @@ function shardOptions(total) {
       const lv = j.level || 0;
       j.level = lv + 1;
       let gain = 0; try { gain = squadScore() - total; } finally { j.level = lv; }
-      const cost = jewelCost(lv, type, h.gameJewels?.[type]);
-      if (gain > 0) out.push({ hid: h.id, type, j, hero: h.name, machine: E.WAR_MACHINES[id]?.name || id, jewel: JEWEL_NAME[type] || type, lv, cost, gain, per: gain / cost * 100 });
+      const cost = jewelCost(lv, type, h.gameJewels?.[type]), est = !jewelCostKnown(lv, type, h.gameJewels?.[type]);
+      if (gain > 0) out.push({ hid: h.id, type, j, est, hero: h.name, machine: E.WAR_MACHINES[id]?.name || id, jewel: JEWEL_NAME[type] || type, lv, cost, gain, per: gain / cost * 100 });
     }
   }
   return out.sort((a, b) => b.per - a.per);
@@ -1747,7 +1751,7 @@ function renderShards(total) {
       .map(([x, id]) => id ? tipped(el('th', { class: 'has-tip' }, x), id) : el('th', {}, x)))),
     el('tbody', {}, ...rows.map((r, i) => el('tr', {},
       el('td', {}, r.hero), el('td', {}, r.machine), el('td', {}, r.jewel), el('td', {}, r.lv + ' → ' + (r.lv + 1)),
-      el('td', {}, tipped(el('span', { class: 'has-tip', tabindex: '0' }, (r.lv ? '' : '~') + r.cost.toLocaleString()), `sh-${r.hid}-${r.type}`, () => shardTip(r))),
+      el('td', {}, tipped(el('span', { class: 'has-tip', tabindex: '0' }, (r.est ? '~' : '') + r.cost.toLocaleString()), `sh-${r.hid}-${r.type}`, () => shardTip(r))),
       el('td', {}, '+' + fmt(r.gain)),
       el('td', { class: i === 0 ? 'best' : '' }, '+' + fmt(r.per))))));
 }

@@ -251,3 +251,17 @@ test('jewel effects match the game table (enchant level 9 is 24)', () => {
   // The live jewels the game reported: rarity 3 level 2 = 10, rarity 3 level 3 = 11, rarity 2 level 0 = 4.
   assert.equal(E.jewelEffect(3, 2), 10); assert.equal(E.jewelEffect(3, 3), 11); assert.equal(E.jewelEffect(2, 0), 4);
 });
+
+test('jewel enchant prices come from the game table by tier', () => {
+  // JewelHandler.allJewelsEnchantCost read from the game on 2026-12-17 (first levels of each tier).
+  const ctx = { module: { exports: {} } };
+  vm.runInNewContext(engineScript, ctx);
+  const F = ctx.module.exports;
+  F.setJewelTable({ cost: { 1: { 0: 30, 1: 60, 7: 3840, 8: 5760 }, 2: { 0: 60, 1: 120, 8: 11520 } } });
+  assert.equal(F.JEWEL_COST[1][8], 5760);
+  assert.equal(F.JEWEL_COST[2][0], 60);
+  assert.equal(F.JEWEL_COST[2][8], 11520);
+  F.setJewelTable({ enchant: { 9: 24 }, rarity: { ankh: { 3: 8 } } });
+  assert.equal(F.jewelEffect(3, 6), 8 + 8); // rarity 3 tops out at level 6
+  assert.equal(F.JEWEL_LEVEL_EFFECT[9], 24);
+});

@@ -1,4 +1,4 @@
-ZDBRUS BOT 0.7.100 - auto-play mod for Firestone: Idle Clicker Online RPG
+ZDBRUS BOT 0.7.101 - auto-play mod for Firestone: Idle Clicker Online RPG
 Website: https://zdbrus.github.io/zdbrus-bot/
 Downloads and release notes: https://github.com/zdbrus/zdbrus-bot/releases
 Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
@@ -107,7 +107,10 @@ Auto-build squad picks machines and crews together, so a machine can make the sq
 that boost it. It includes a tank and a healer whenever you own them, in both Campaign and Arena.
 The planner can auto-apply a stronger squad on a schedule when enabled; it is off by default.
 The planner's read-only upgrade advisor shows the best machine to level and the best blueprint to buy, and
-checks each machine's own screws, cogs and metal. Hover over planner numbers (or tap ?) for explanations.
+checks each machine's own screws, cogs and metal. Blueprints go to each machine's job by default (damage
+machines and healers: damage; tanks: health and armor). It also lists blueprint milestones: every 5
+blueprint levels on a machine multiply its bonus to the main game by 1.3, and any stat counts.
+Hover over planner numbers (or tap ?) for explanations.
 The planner's tier list ranks every war machine S to C for long-term investment and marks a goal squad.
 F4's Void Crystal advisor defaults to Balanced gear - rings first. It spreads upgrades by next-enchant
 cost, favoring rings until they cost 4 times as much as other gear, then lets cheaper gear catch up.
