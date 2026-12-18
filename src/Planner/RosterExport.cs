@@ -218,6 +218,35 @@ public static class RosterExport
                 if (kv.Value != null) w.WriteNumber(kv.Key.ToString().ToLowerInvariant(), kv.Value.level);
         w.WriteEndObject();
 
+        // The game's own price and cap for the next blueprint level of each stat, so the planner never has to guess.
+        w.WriteStartObject("blueprintGame");
+        if (m.blueprintUpgradesDict != null)
+            foreach (var kv in m.blueprintUpgradesDict)
+            {
+                var u = kv.Value;
+                if (u == null) continue;
+                w.WriteStartObject(kv.Key.ToString().ToLowerInvariant());
+                Num(w, "cost", u.upgradeCostSingle);
+                Num(w, "cap", u.levelSoftCap);
+                Num(w, "max", u.maxUpgrades);
+                Num(w, "capBreakLevel", u.machineLevelToBreakSoftCap);
+                Num(w, "effect", u.effect);
+                w.WriteEndObject();
+            }
+        w.WriteEndObject();
+
+        // Blueprint milestone: every few blueprint levels on this machine (all stats together) raise a bonus to the main
+        // game (all hero attributes, gold or firestones).
+        w.WriteStartObject("milestone");
+        w.WriteString("type", m.milestoneAttributeType.ToString());
+        Num(w, "total", m.blueprintsTotalLevels);
+        Num(w, "per", m.blueprintsLevelsPerMilestone);
+        Num(w, "achieved", m.blueprintsMilestoneAchieved);
+        Num(w, "next", m.nextBlueprintMilestoneLevel);
+        Num(w, "base", (double)m.milestoneBaseEffect);
+        Num(w, "effect", (double)m.milestoneEffect);
+        w.WriteEndObject();
+
         w.WriteStartArray("crew");
         if (m.crewHeroIds != null)
             for (var i = 0; i < m.crewHeroIds.Count; i++) w.WriteNumberValue(m.crewHeroIds[i]);

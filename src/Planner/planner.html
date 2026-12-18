@@ -1022,7 +1022,9 @@ function applyGame(g) {
     Object.assign(t, { owned: true, level: m.level, rarity: m.rarity, cardStars: m.sacredCards, inscriptions: m.lostInscriptions,
       blueprints: { damage: m.blueprints.damage || 0, health: m.blueprints.health || 0, armor: m.blueprints.armor || 0 },
       game: m.game, gameCrew: m.crew || [], gameLevel: m.level, xp: m.xp, xpVisual: m.xpVisual, xpForNext: m.xpForNext,
-      parts: m.components || null, favourite: m.favourite });
+      parts: m.components || null, favourite: m.favourite,
+      gameBp: { damage: m.blueprints.damage || 0, health: m.blueprints.health || 0, armor: m.blueprints.armor || 0 },
+      bpGame: m.blueprintGame || null, milestone: m.milestone || null });
   }
   const heroes = g.heroes.filter(h => h.owned).map(h => {
     const jewels = {};
@@ -1328,9 +1330,11 @@ function tokenTip(wm) {
 }
 function bpTip(wm, attr) {
   const name = mName(wm), lv = wm.blueprints?.[attr] || 0, level = Math.max(1, Number(wm.level) || 1);
-  const capNow = E.blueprintCap(level), nextCapAt = 5 * (Math.floor(level / 5) + 1), cost = blueprintUpgradeCost(lv), atCap = lv >= capNow;
+  const capNow = bpCapOf(wm, attr), nextCapAt = 5 * (Math.floor(level / 5) + 1), cost = bpCostOf(wm, attr), atCap = lv >= capNow;
+  const ms = milestoneOf(wm);
   return { title: `${name} · ${attr} blueprint`,
-    body: `Each blueprint level adds 5% to ${name}'s ${attr}, stacking. The next one costs 100 + 5 × ${lv} = ${n0(cost)} blueprints.\n` +
+    body: `Each blueprint level adds 5% to ${name}'s ${attr}, stacking. The next one costs ${n0(cost)} blueprints` + (bpLive(wm, attr) ? ' (from the game).\n' : ` (100 + 5 × ${lv}).\n`) +
+      `Milestone: ${ms.total} blueprint levels on ${name}, ${ms.toNext} more to the next one, which multiplies ${ms.name} by 1.3. Any stat counts toward it.\n` +
       (atCap ? `It's at the cap of ${capNow}. Level ${name} to ${nextCapAt} to raise the cap to ${capNow + 5}.` : `The cap is ${capNow} for now, and goes up by 5 when ${name} reaches level ${nextCapAt}.`),
     facts: atCap ? [['Level', `${lv} (at cap)`]] : [['Level', `${lv} → ${lv + 1}`], ...needFacts(cost, haveOf('blueprints'))],
     howTitle: 'Where blueprints come from', how: WHERE.blueprints, foot: 'Blueprints are shared by all your machines.' };
@@ -1882,6 +1886,23 @@ async function sendCrystals(request) {
 }
 
 // Squad machines first, then the rest; within each group, most power per upgrade (or per 100 blueprints) first.
+// The game's own blueprint price and cap win over the formulas while the machine is as the game reported it
+// (a level or blueprint edited in the planner falls back to the formula, which matches the wiki).
+const bpLive = (wm, attr) => { const g = wm.bpGame && wm.bpGame[attr];
+  return g && wm.gameLevel === wm.level && (wm.blueprints?.[attr] || 0) === wm.gameBp?.[attr] ? g : null; };
+const bpCostOf = (wm, attr) => { const g = bpLive(wm, attr), lv = wm.blueprints?.[attr] || 0;
+  return g && fin(g.cost) && g.cost > 0 ? g.cost : blueprintUpgradeCost(lv); };
+const bpCapOf = (wm, attr) => { const g = bpLive(wm, attr);
+  return g && fin(g.cap) && g.cap > 0 ? g.cap : E.blueprintCap(Math.max(1, Number(wm.level) || 1)); };
+// Blueprint milestone: every few blueprint levels on a machine (all three stats together) multiply its milestone bonus
+// to the main game by 1.3. The game says how many levels a milestone takes; the wiki says 5.
+const MILESTONE_NAME = (t) => /gold/i.test(t || '') ? 'gold earnings' : /fire/i.test(t || '') ? 'firestones found'
+  : t ? 'all hero and guardian attributes' : 'its milestone bonus';
+function milestoneOf(wm) {
+  const per = fin(wm.milestone?.per) && wm.milestone.per > 0 ? wm.milestone.per : 5;
+  const total = E.ATTRS.reduce((t, a) => t + (wm.blueprints?.[a] || 0), 0);
+  return { per, total, toNext: per - (total % per), name: MILESTONE_NAME(wm.milestone?.type) };
+}
 // Blueprints are scarce for most players, so by default they go where each machine does its job. Enemies hit the
 // front machine first, so a damage machine's health mostly sits unused while the tank lives: it raises the power
 // number without winning fights. Healers heal from their damage. Tanks get health and armor, whichever adds more.
@@ -1898,14 +1919,14 @@ function machineUpgradeOptions() {
     const plan = levelPlan(wm);
     const gain = score({ ...wm, level: plan.level + 1 }, crew) - current;
     if (gain > 0) levels.push({ wm, name, inSquad, plan, gain, per: gain / plan.steps });
-    const bpCap = E.blueprintCap(plan.level);
+    const ms = milestoneOf(wm);
     for (const attr of E.ATTRS) {
-      const lv = wm.blueprints?.[attr] || 0;
+      const lv = wm.blueprints?.[attr] || 0, bpCap = bpCapOf(wm, attr);
       if (lv >= bpCap) continue;
       if (!bpForJob(wm.id, attr)) continue;
       const g = score({ ...wm, blueprints: { ...wm.blueprints, [attr]: lv + 1 } }, crew) - current;
-      const cost = blueprintUpgradeCost(lv);
-      if (g > 0) blueprints.push({ wm, name, inSquad, attr, lv, cap: bpCap, cost, gain: g, per: g / cost * 100 });
+      const cost = bpCostOf(wm, attr);
+      if (g > 0) blueprints.push({ wm, name, inSquad, attr, lv, cap: bpCap, cost, gain: g, per: g / cost * 100, milestone: ms });
     }
   }
   const order = (a, b) => (b.inSquad - a.inSquad) || (b.per - a.per);
@@ -2079,7 +2100,7 @@ function renderBpTable(rows) {
   const shown = advShow.bp ? rows : rows.slice(0, ADV_TOP);
   t.replaceChildren(
     el('thead', {}, el('tr', {}, advTh('#'), advTh('Machine', null, 'l'), advTh('Stat', null, 'l'), advTh('Level', 'h-bp-level'), advTh('Blueprints', 'h-bp-cost'),
-      advTh('Power gained', 'h-bp-gain'), advTh('Per 100 blueprints', 'h-per-bp'))),
+      advTh('Power gained', 'h-bp-gain'), advTh('Per 100 blueprints', 'h-per-bp'), advTh('Milestone', null, 'l'))),
     el('tbody', {}, ...shown.map((r, i) => {
       const id = r.wm.id, attr = r.attr;
       const cost = tipped(el('span', { class: 'has-tip', tabindex: '0' }, n0(r.cost)), `bp-${id}-${attr}`, () => bpTip(wmById(id), attr));
@@ -2087,7 +2108,8 @@ function renderBpTable(rows) {
         el('td', {}, String(i + 1)), machineCell(r, 'bp-' + attr), el('td', { class: 'l' }, ATTR_NAME[attr]),
         el('td', {}, `${r.lv} → ${r.lv + 1}`, el('small', {}, 'cap ' + r.cap)),
         el('td', {}, cost, have != null && have < r.cost ? el('small', { class: 'short' }, 'short ' + n0(r.cost - have)) : null),
-        el('td', {}, '+' + fmt(r.gain)), el('td', { class: i === 0 ? 'best' : '' }, '+' + fmt(r.per)));
+        el('td', {}, '+' + fmt(r.gain)), el('td', { class: i === 0 ? 'best' : '' }, '+' + fmt(r.per)),
+        el('td', { class: 'l' }, r.milestone.toNext === 1 ? el('span', { class: 'ok' }, 'Reaches it: ×1.3 ' + r.milestone.name) : `${r.milestone.toNext} more`));
     })));
 }
 
@@ -2219,7 +2241,7 @@ function renderLedger() {
   const wm = wmById(id); const st = statsFor(id); const base = E.WAR_MACHINES[id];
   $('#led-title').textContent = base.name + ' · math';
   const ed = $('#wm-edit'); ed.replaceChildren();
-  const bpCap = E.blueprintCap(wm.level);
+  const bpCap = Math.max(...E.ATTRS.map(a => bpCapOf(wm, a)));
   const num = (label, key, max, sub, tip) => {
     const inp = el('input', { type: 'number', min: 0, max, value: sub ? wm[key][sub] : wm[key], id: `ed-${key}${sub || ''}` });
     inp.addEventListener('change', () => { let v = Math.max(0, Math.min(max, parseInt(inp.value) || 0)); if (key === 'level') v = Math.max(1, v); if (sub) wm[key][sub] = v; else wm[key] = v; rememberMachine(wm); save(); render(); });
