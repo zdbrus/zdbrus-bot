@@ -110,7 +110,7 @@ Use these **only** if the game changes version and Zdbrus Bot stops working. If 
 ### Before You Start
 
 1. Close the game completely.
-2. Confirm your MelonLoader version is the stable **V0.7.3**. Nightly builds have crashed the current game. If you are not sure which version is installed, follow Method 2 (clean reinstall).
+2. Confirm your MelonLoader version is **0.7.4** or newer. Since game 9.1.5a, 0.7.3 cannot start the game. If you are not sure which version is installed, follow Method 2 (clean reinstall).
 3. Back up `UserData/ZdbrusBotPreferences.cfg` if you customized it. Neither method below touches this file.
 4. In the `Mods` folder, keep only one `firebot.dll`. Delete old or duplicated copies from previous downloads (for example `firebot (1).dll` or `firebot.old.dll`).
 5. Optional: delete `MelonLoader/Latest.log` so the next launch generates a clean log for troubleshooting.
@@ -131,7 +131,7 @@ Starting from a closed game:
 Starting from a closed game:
 
 1. Delete the `MelonLoader` folder from the game root. This removes the old MelonLoader version, its generated assemblies and its logs.
-2. Reinstall stable MelonLoader **V0.7.3** as described in the main README. Do not enable nightly builds.
+2. Reinstall MelonLoader **0.7.4** or newer as described in the main README.
 3. After reinstalling, delete `MelonLoader/Dependencies/AssemblyUnhollower` if it exists (leftover from older MelonLoader versions).
 4. Start the game again.
 
@@ -164,7 +164,7 @@ The folder you want is the one containing `Firestone.exe`: that is where the Mel
    cd zdbrus-bot
    ```
 
-3. Install stable MelonLoader 0.7.3, launch the game once, then close it so `MelonLoader\Il2CppAssemblies` is generated.
+3. Install MelonLoader 0.7.4 or newer, launch the game once, then close it so `MelonLoader\Il2CppAssemblies` is generated.
 4. Build the project with the folder containing `Firestone.exe`:
 
    ```powershell

@@ -1,5 +1,9 @@
 ﻿# Changelog
 
+## MelonLoader 0.7.4 required (2026-12-19)
+- **Game 9.1.5a needs MelonLoader 0.7.4 (issue #23).** The update moved Firestone from Unity 6000.0 to 6000.3. MelonLoader 0.7.3 loads the bot, then the game dies with "Internal CLR error (0x80131506)", even with no mods. MelonLoader 0.7.4 fixes it; 0.7.101 was tested on it in the live game. Run the MelonLoader installer again and pick 0.7.4.
+- **The download no longer bundles MelonLoader files.** ZdbrusBot.zip carried three Il2CppInterop 1.5.3 DLLs for 0.7.3. Extracted over 0.7.4 they would put back the old ones, so the 0.7.101 zip was re-uploaded with `Mods\ZdbrusBot.dll` and `README.txt` only. The bot DLL is unchanged.
+
 ## 0.7.101 (2026-12-17)
 - **F4 planner finds the best crew (F4 min-max pass).** Checked against a live account, the planner's crew bonus, battle stats, power and arena power match the game to the digit. The crew optimizer could only swap heroes two at a time, so it never moved a hero onto a machine with a free seat and stopped short of the best setup (on the test account: 103,492 campaign power instead of 103,075, and 20,781 arena power instead of 20,710). It now also moves heroes between machines and to and from the bench, then shakes the result a few times and climbs again. Checked against every possible seating on 240 random rosters, it found the best one in 238 and came within 0.1% on the other two.
 - **F4 campaign power needed matches patch 9.1.4.** When the game's own list is not loaded yet, the planner worked out the power each mission needs with the old rule (80% of the enemy squad, x2 every 10 missions), so it asked for too little. It now uses the full enemy power with the x3 step, which matches the game's list on every difficulty and mission.

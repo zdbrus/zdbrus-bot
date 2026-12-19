@@ -5,10 +5,10 @@ Discord (help, bugs, suggestions): https://discord.gg/U4APWwTa7F
 Based on Firebot by danilogmoura (MIT).
 
 INSTALL
-1. Install stable MelonLoader 0.7.3. Nightly builds have crashed the current game.
+1. Install MelonLoader 0.7.4 or newer. Game 9.1.5a (Unity 6000.3) closes at startup on 0.7.3.
 2. Launch Firestone once through Steam or Epic, then close it.
 3. Extract this whole zip into the folder containing Firestone.exe and replace files.
-   Keep the three Il2CppInterop DLLs in MelonLoader\net6; without them the game can close at startup.
+   This zip no longer carries MelonLoader files; keep the ones the MelonLoader installer put there.
 4. Start Firestone through Steam or Epic. If you used Firebot before, remove Mods\firebot.dll.
 
 FEATURES
@@ -177,8 +177,8 @@ their F1 Enable switches control the same state. A worker error disables its swi
 the reason; enable it once or press its hotkey to retry. An empty skill combo cannot start.
 
 TROUBLESHOOTING
-If the game closes during startup, verify the three bundled Il2CppInterop files are present and use
-stable MelonLoader 0.7.3. Attach MelonLoader\Latest.log to a bug report if the bot fails.
+If the game closes during startup ("Internal CLR error"), run the MelonLoader installer again and
+pick 0.7.4 or newer. Attach MelonLoader\Latest.log to a bug report if the bot fails.
 With F1 > General > Auto Update enabled, the F1 notice checks for newer releases. Close Firestone,
 wait for UserData\ZdbrusBot_update.log to report the result, then reopen. The separate updater skips
 installation if the game restarts too early. The old DLL is kept as a .bak. If Auto Update is off

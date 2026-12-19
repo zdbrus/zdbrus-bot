@@ -22,7 +22,7 @@ Zdbrus Bot (a fork of Firebot by danilogmoura) is a C# mod for Firestone Idle RP
 ### Prerequisites
 
 - **Windows**
-- **MelonLoader V0.7.3 or higher** installed in your Firestone game folder.
+- **MelonLoader 0.7.4 or higher** installed in your Firestone game folder.
 - **.NET SDK** (version compatible with the project — see the `.csproj` files).
 - **Visual Studio** or any C# editor of your choice.
 
@@ -30,7 +30,7 @@ Zdbrus Bot (a fork of Firebot by danilogmoura) is a C# mod for Firestone Idle RP
 
 See [ADVANCED.md](ADVANCED.md) → *Installation (From Source)* for setup. See [RELEASING.md](RELEASING.md) for the tested build command, required package files, crash-prevention notes, and the GitHub draft-release checklist.
 
-Quick version: launch the game once with stable MelonLoader 0.7.3, close it, then run `dotnet build src -c Release -p:GameRoot="C:\Program Files (x86)\Steam\steamapps\common\Firestone"` (adjust the game path if needed).
+Quick version: launch the game once with MelonLoader 0.7.4 or newer, close it, then run `dotnet build src -c Release -p:GameRoot="C:\Program Files (x86)\Steam\steamapps\common\Firestone"` (adjust the game path if needed).
 
 ### Mapping a screen
 

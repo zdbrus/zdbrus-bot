@@ -29,10 +29,10 @@ Runs inside the game as a MelonLoader mod. No pixel clicking, so screen size and
 
 ## Install in 4 steps
 
-1. **Install stable MelonLoader 0.7.3** on Firestone using the official installer: [MelonLoader releases](https://github.com/LavaGang/MelonLoader/releases/latest). Point it at `Firestone.exe`. Do not use a nightly build; newer nightlies crash the game.
+1. **Install MelonLoader 0.7.4 or newer** on Firestone using the official installer: [MelonLoader releases](https://github.com/LavaGang/MelonLoader/releases/latest). Point it at `Firestone.exe`. Game version 9.1.5a moved Firestone to Unity 6000.3, which MelonLoader 0.7.3 cannot start (the game closes with "Internal CLR error"). Already on 0.7.3? Run the installer again and pick 0.7.4.
    (Steam: right-click Firestone > Manage > Browse local files to find the folder.)
 2. **Start the game once and close it.** MelonLoader finishes setting itself up on the first run.
-3. **Download [ZdbrusBot.zip](https://github.com/zdbrus/zdbrus-bot/releases/latest/download/ZdbrusBot.zip)** and extract all of it into the Firestone folder (the one with `Firestone.exe`), replacing files when asked. It contains `Mods\ZdbrusBot.dll` plus three fixed MelonLoader files (`MelonLoader\net6\Il2CppInterop.*.dll`) that the current game needs.
+3. **Download [ZdbrusBot.zip](https://github.com/zdbrus/zdbrus-bot/releases/latest/download/ZdbrusBot.zip)** and extract all of it into the Firestone folder (the one with `Firestone.exe`), replacing files when asked. It contains `Mods\ZdbrusBot.dll`.
 4. **Start the game.** The bot starts by itself (Auto Start). Press **F1** to pick which features to turn on, and **F7** to stop or start it.
 
 **Want all task switches on at every launch?** Turn on **F1 > General > Enable All On Launch**
@@ -47,7 +47,7 @@ enable it once in F1 or press its hotkey to retry. An empty skill combo cannot s
 
 > Coming from Firebot? Delete `Mods\firebot.dll` so only one bot runs. Your old settings are moved over automatically.
 >
-> The download includes three fixed `Il2CppInterop` files the current game needs. Keep them installed; without them the game can close during startup. Auto Update uses separate PowerShell helpers to check GitHub while the game is open and install a newer DLL after it closes. F1 shows the check status and a Releases button. Wait for `UserData\ZdbrusBot_update.log` to report the result before reopening; if the game restarts too early, the update is skipped until the next close. The previous DLL is kept as `.bak`, and the three Il2CppInterop files are not changed. Turn Auto Update off in F1 > General. The same helper closes Firestone if it is still running 30 seconds after you quit (F1 > General > Close Stuck Game, 0 turns it off), so a game that hangs on exit cannot block the update. After the game ends, the helper also closes Unity's crash handler if it was left behind, so Steam stops showing Firestone as running. The bot starts its helpers, and opens the planner and Releases links, without the game's Steam tag, so Steam does not count them (or anything the browser opens later) as Firestone still running. Before 0.7.87 it did: if Steam is stuck on "Stopping", close any browser opened from the game and restart Steam once.
+> ZdbrusBot.zip up to 0.7.101 (before its 2026-12-19 re-upload) also carried three `MelonLoader\net6\Il2CppInterop.*.dll` files for MelonLoader 0.7.3. MelonLoader 0.7.4 ships newer ones, so do not copy those old files over it; if you did, run the MelonLoader installer again. Auto Update uses separate PowerShell helpers to check GitHub while the game is open and install a newer DLL after it closes. F1 shows the check status and a Releases button. Wait for `UserData\ZdbrusBot_update.log` to report the result before reopening; if the game restarts too early, the update is skipped until the next close. The previous DLL is kept as `.bak`; MelonLoader's own files are not changed. Turn Auto Update off in F1 > General. The same helper closes Firestone if it is still running 30 seconds after you quit (F1 > General > Close Stuck Game, 0 turns it off), so a game that hangs on exit cannot block the update. After the game ends, the helper also closes Unity's crash handler if it was left behind, so Steam stops showing Firestone as running. The bot starts its helpers, and opens the planner and Releases links, without the game's Steam tag, so Steam does not count them (or anything the browser opens later) as Firestone still running. Before 0.7.87 it did: if Steam is stuck on "Stopping", close any browser opened from the game and restart Steam once.
 
 ## Keys
 
@@ -291,13 +291,13 @@ Upgrade tasks skip preview scans when the relevant currency is at or below its r
 
 ## Requirements
 
-- Windows, Firestone from Steam or Epic, game version **9.1.3a** (the bot is updated when the game updates).
-- MelonLoader **0.7.3** (newer nightly builds crash the current game).
+- Windows, Firestone from Steam or Epic, game version **9.1.5a** (the bot is updated when the game updates).
+- MelonLoader **0.7.4** or newer (0.7.3 cannot start the game since 9.1.5a).
 - In the game settings, under **Gameplay**, set **Adventure buttons style** to **PC (Legacy)**.
 
 ## FAQ
 
-**The game closes right after loading.** Check that all three bundled files are present under `MelonLoader\net6`: `Il2CppInterop.Common.dll`, `Il2CppInterop.Runtime.dll`, and `Il2CppInterop.HarmonySupport.dll`. Re-extract the full ZdbrusBot.zip, replacing files, and use stable MelonLoader 0.7.3 with "Enable Nightly builds" off.
+**The game closes right after loading** ("Fatal error. Internal CLR error (0x80131506)"). Your MelonLoader is too old for the game. Check the version on the first lines of `MelonLoader\Latest.log`; it must be 0.7.4 or newer. Run the MelonLoader installer again and pick the latest release. If you extracted an older ZdbrusBot.zip after that, its `MelonLoader\net6\Il2CppInterop.*.dll` files replaced MelonLoader's newer ones: run the installer once more. To play without the bot meanwhile, rename `version.dll` (or `winhttp.dll`) in the game folder.
 
 **The bot doesn't start.** Check `MelonLoader\Latest.log` in the game folder for a line saying `Zdbrus Bot ready`. If it isn't there, MelonLoader isn't installed correctly or the DLL isn't in `Mods`.
 
