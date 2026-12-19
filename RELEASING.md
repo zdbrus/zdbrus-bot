@@ -8,7 +8,7 @@ For every user-visible change, review and update both the repository `README.md`
 `release\README.txt` when their descriptions, setup steps, safety notes, or feature claims need to change.
 Do not treat the changelog as a substitute for keeping either README accurate.
 
-1. Install the stable MelonLoader **0.7.3** in the Firestone game folder. Do not use a nightly build; newer nightlies have made the game crash at startup.
+1. Install MelonLoader **0.7.4** or newer in the Firestone game folder. Since game 9.1.5a (Unity 6000.3), 0.7.3 crashes at startup.
 2. Launch Firestone once through Steam or Epic, then close it. MelonLoader generates `MelonLoader\Il2CppAssemblies`, which the project references.
 3. Install a .NET SDK, then build with the actual folder containing `Firestone.exe`:
 
@@ -42,24 +42,21 @@ Compress-Archive -Path "$package\*" -DestinationPath "C:\path\to\output\ZdbrusBo
 Verify that it contains (zip entries on Windows use backslashes):
 
 - `Mods\ZdbrusBot.dll`
-- `MelonLoader\net6\Il2CppInterop.Common.dll`
-- `MelonLoader\net6\Il2CppInterop.Runtime.dll`
-- `MelonLoader\net6\Il2CppInterop.HarmonySupport.dll`
 - `README.txt` describing the current release
 
-Those three Interop DLLs are intentionally bundled: the current game can close during startup when they are missing. Do not replace them with arbitrary copies from a different MelonLoader build.
+The package must **not** contain anything under `MelonLoader\`. Up to 0.7.101 it bundled three Il2CppInterop 1.5.3 DLLs for MelonLoader 0.7.3; extracted over MelonLoader 0.7.4 they would replace its newer Il2CppInterop. If the latest published zip still has a `MelonLoader` folder, delete it from the staging folder before compressing.
 
 ## GitHub release
 
 1. Set `Brand.Version` in `src\Core\Brand.cs` and add a dated section for that version at the top of `CHANGELOG.md`.
 2. Commit and push the verified source changes. The repository has no bot build/release workflow; the binary zip must be built and attached manually.
 3. Create a GitHub **draft release** with a matching `v<version>` tag, based on the commit containing the release source. Upload the tested package as `ZdbrusBot.zip`.
-4. Before publishing, verify the release page reports the correct tag and attached asset, download the asset once, and inspect its four required DLL paths above. Confirm the bundled `README.txt` describes the current release and agrees with `README.md`. Keep the release as a draft until that check is complete; **Publish release** is the final public step.
+4. Before publishing, verify the release page reports the correct tag and attached asset, download the asset once, and check its contents against the list above. Confirm the bundled `README.txt` describes the current release and agrees with `README.md`. Keep the release as a draft until that check is complete; **Publish release** is the final public step.
 
 ## Crash-prevention notes
 
-- Keep to stable MelonLoader 0.7.3. Nightly builds have crashed the current game.
-- Keep the three bundled Il2CppInterop files in the download. Their absence has caused the game to close immediately after loading.
+- Use MelonLoader 0.7.4 or newer. 0.7.3 cannot start the game since 9.1.5a (Unity 6000.3); it dies with "Internal CLR error (0x80131506)" right after the bot loads.
+- Do not bundle MelonLoader files in the download. Users get them from the MelonLoader installer.
 - Auto Update checks release availability in a separate helper, then uses another helper to install after the game exits; it does not perform network work from the game process. Keep that isolation and the update log intact.
 - Do not move Unity or Il2Cpp work onto a background thread. The planner server and roster reads are deliberately serviced from the game's main-thread `Tick`; a background web thread previously crashed the game.
 - A closed-menu screen-map path is not by itself a failure; log it once instead of repeatedly filling the log. See the 0.7.7 changelog entry.
