@@ -36,13 +36,23 @@ $package = Join-Path $env:TEMP "ZdbrusBot-0.7.16-package"
 Expand-Archive -Path "C:\path\to\latest\ZdbrusBot.zip" -DestinationPath $package
 Copy-Item "src\bin\Release\net6.0\ZdbrusBot.dll" (Join-Path $package "Mods\ZdbrusBot.dll") -Force
 Copy-Item "release\README.txt" (Join-Path $package "README.txt") -Force
-Compress-Archive -Path "$package\*" -DestinationPath "C:\path\to\output\ZdbrusBot.zip" -Force
+# Windows tar writes standard zip paths (Mods/ZdbrusBot.dll). Do not use Compress-Archive:
+# Windows PowerShell 5.1 stores "Mods\ZdbrusBot.dll" with a backslash, and some extractors
+# then drop a file literally named that in the game folder instead of making Mods\.
+tar.exe -a -c -f "C:\path\to\output\ZdbrusBot.zip" -C $package (Get-ChildItem $package).Name
 ```
 
-Verify that it contains (zip entries on Windows use backslashes):
+Verify that it contains (entries must use forward slashes):
 
-- `Mods\ZdbrusBot.dll`
+- `Mods/ZdbrusBot.dll`
 - `README.txt` describing the current release
+
+Check that no entry name contains a backslash (this prints nothing when the zip is right):
+
+```powershell
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::OpenRead("C:\path\to\output\ZdbrusBot.zip").Entries.FullName | Where-Object { $_ -like '*\*' }
+```
 
 The package must **not** contain anything under `MelonLoader\`. Up to 0.7.101 it bundled three Il2CppInterop 1.5.3 DLLs for MelonLoader 0.7.3; extracted over MelonLoader 0.7.4 they would replace its newer Il2CppInterop. If the latest published zip still has a `MelonLoader` folder, delete it from the staging folder before compressing.
 
